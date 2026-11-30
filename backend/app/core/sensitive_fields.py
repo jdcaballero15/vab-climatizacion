@@ -17,6 +17,8 @@ FORBIDDEN_TECHNICIAN_FIELDS: frozenset[str] = frozenset(
         # Cobro de la orden (E04-14).
         "billing",
         "parts_amount",
+        # Precio de las reparaciones de la orden (E04-16).
+        "repairs_amount",
         "labor_amount",
         "invoice_number",
         # Factura, cobro y otros cargos (E04-09 a E04-11).

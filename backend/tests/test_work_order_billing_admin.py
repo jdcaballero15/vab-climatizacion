@@ -8,16 +8,18 @@ from typing import Any
 
 import pytest
 from httpx import ASGITransport, AsyncClient, Response
-from sqlalchemy import text
+from sqlalchemy import select, text
 
-from app.db.models.catalog import WorkType
+from app.db.models.catalog import Failure, Repair, RepairPrice, WorkType
 from app.db.models.client import Client, ClientSite
 from app.db.models.crew import Crew
 from app.db.models.part import Part, PartPrice, PartUsage
 from app.db.models.user import User, UserRole
-from app.db.session import engine
+from app.db.models.work_order import WorkOrderClosure, WorkOrderClosureRepair
+from app.db.session import SessionLocal, engine
 from app.domain.work_order import OrderStatus
 from app.main import app
+from app.services import pdf
 from tests.factories import make_user
 from tests.test_work_order_closure_admin import (
     ORDERS_URL,
@@ -610,3 +612,91 @@ async def test_abiertas_y_canceladas_no_suman_importes(mundo: Mundo, status: str
     body = (await _get(mundo.admin, f"{ORDERS_URL}?status={status}")).json()
 
     assert body["amount_total"] is None
+
+
+async def _con_reparaciones(m: Mundo, orden: Any, *precios: str) -> None:
+    """Suma a la visita de la orden reparaciones de la lista con esos precios (E04-16)."""
+    falla = Failure(name=f"Falla {uuid.uuid4().hex[:6]}")
+    await _seed([falla])
+    reparaciones = [Repair(name=f"Reparación {p}", failure_id=falla.id) for p in precios]
+    await _seed(reparaciones)
+    await _seed(
+        [
+            RepairPrice(repair_id=r.id, list_price=Decimal(p))
+            for r, p in zip(reparaciones, precios, strict=True)
+        ]
+    )
+    async with SessionLocal() as session:
+        cierre = await session.scalar(
+            select(WorkOrderClosure).where(WorkOrderClosure.work_order_id == orden.id)
+        )
+        assert cierre is not None
+        cierre.failure_id = falla.id
+        session.add_all(
+            [
+                WorkOrderClosureRepair(
+                    closure_id=cierre.id, repair_id=r.id, position=i, created_by=m.celular.id
+                )
+                for i, r in enumerate(reparaciones)
+            ]
+        )
+        await session.commit()
+
+
+# E04-16, criterio 1: las reparaciones suman al total, junto con mano de obra y materiales.
+async def test_las_reparaciones_suman_al_total(mundo: Mundo) -> None:
+    m = mundo
+    orden = await _terminada(m)
+    await _con_reparaciones(m, orden, "1000", "500.50")
+
+    response = await _put(m.admin, orden.id, IMPORTES)
+    direccion = make_user(email="direccion@ot-demo.com", role=UserRole.owner)
+    await _seed([direccion])
+    de_direccion = (await _get(direccion, f"{ORDERS_URL}/{orden.id}/billing")).json()
+
+    body = response.json()
+    assert body["repairs_amount"] == "1500.50"
+    assert body["total"] == "36501.00"
+    # E04-16: dirección ve el total de reparaciones (el detalle es solo de administración).
+    assert de_direccion["repairs_amount"] == "1500.50"
+
+
+# E04-16, criterio 7: el listado y la suma de cerradas (E04-15) las incluyen.
+async def test_el_listado_de_cerradas_suma_las_reparaciones(mundo: Mundo) -> None:
+    m = mundo
+    orden = await _terminada(m, materiales=None)
+    await _con_reparaciones(m, orden, "1000")
+
+    body = (await _get(m.admin, f"{ORDERS_URL}?status=done")).json()
+
+    (item,) = body["items"]
+    assert item["billing"]["repairs_amount"] == "1000.00"
+    assert item["billing"]["total"] == "1000.00"
+    assert body["amount_total"] == "1000.00"
+
+
+# E04-16, criterio 6: la factura lleva una línea por reparación con su precio.
+async def test_la_factura_lista_cada_reparacion(
+    mundo: Mundo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    m = mundo
+    orden = await _terminada(m)
+    await _con_reparaciones(m, orden, "1000")
+    await _aprobar(m, orden.id)
+    factura = (await _facturar(m, orden)).json()
+    detalles: list[pdf.InvoiceDetailData] = []
+    original = pdf.build_invoice_detail
+
+    def capturar(data: pdf.InvoiceDetailData, *args: Any, **kwargs: Any) -> bytes:
+        detalles.append(data)
+        return original(data, *args, **kwargs)
+
+    monkeypatch.setattr(pdf, "build_invoice_detail", capturar)
+
+    response = await _send(m.admin, "GET", f"/admin/invoices/{factura['id']}/pdf")
+
+    assert response.status_code == 200
+    (bloque,) = detalles[0].orders
+    reparacion = next(line for line in bloque.lines if line.description == "Reparación 1000")
+    assert (reparacion.unit_price, reparacion.amount) == ("$ 1.000,00", "$ 1.000,00")
+    assert bloque.total == "$ 16.000,50"

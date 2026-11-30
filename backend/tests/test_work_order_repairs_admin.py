@@ -35,7 +35,7 @@ from tests.test_work_order_closure_admin import (
 )
 
 mundo = materiales.mundo
-REPAIR_TABLES = [*TABLES, RepairPrice.__table__]
+REPAIR_TABLES = TABLES
 
 
 @pytest.fixture

@@ -47,6 +47,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.execute(f"DELETE FROM {_EVENTS} WHERE event_type = 'repairs_changed'")
+    op.execute("DELETE FROM work_order_event WHERE event_type = 'repairs_changed'")
     op.drop_constraint(_CHECK, _EVENTS, type_="check")
     op.create_check_constraint(_CHECK, _EVENTS, _condition(_BEFORE))
