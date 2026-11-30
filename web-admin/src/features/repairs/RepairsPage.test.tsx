@@ -35,6 +35,8 @@ const FILTRO: Repair = {
   equipment_type_id: null,
   name: "Cambio de filtro de gas",
   is_active: true,
+  list_price: "0.00",
+  price_updated_at: "2026-11-30T13:00:00Z",
 };
 const INVERSORA: Repair = {
   id: "r2",
@@ -42,6 +44,8 @@ const INVERSORA: Repair = {
   equipment_type_id: "et1",
   name: "Cambio de válvula inversora",
   is_active: true,
+  list_price: "1000.00",
+  price_updated_at: "2026-11-30T13:00:00Z",
 };
 const CAPACITOR: Repair = {
   id: "r3",
@@ -49,6 +53,8 @@ const CAPACITOR: Repair = {
   equipment_type_id: null,
   name: "Cambio de capacitor",
   is_active: true,
+  list_price: "500.00",
+  price_updated_at: "2026-11-30T13:00:00Z",
 };
 
 function json(body: unknown, status = 200) {
@@ -296,5 +302,64 @@ describe("RepairsPage", () => {
 
     await userEvent.click(screen.getByLabelText("Mostrar desactivadas"));
     expect(await screen.findByText("Cambio de filtro de gas")).toBeInTheDocument();
+  });
+
+  // E02-12: precio de venta de cada reparación.
+  it("muestra el precio de cada reparación y guarda uno escrito con coma", async () => {
+    const calls = stubApi();
+    renderPages(<RepairsPage key="r" />);
+    const user = userEvent.setup();
+
+    const precio = await screen.findByLabelText("Precio de Cambio de capacitor");
+    expect(precio).toHaveValue("500,00");
+    await user.clear(precio);
+    await user.type(precio, "1800,5");
+    const fila = precio.closest("li") as HTMLElement;
+    await user.click(within(fila).getByRole("button", { name: "Guardar precio" }));
+
+    await waitFor(() =>
+      expect(calls).toContainEqual(
+        expect.objectContaining({
+          method: "PUT",
+          path: "/api/admin/repairs/r3/price",
+          body: { list_price: "1800.5" },
+        }),
+      ),
+    );
+  });
+
+  it("aumenta en bloque contando toda la lista aunque haya una falla elegida", async () => {
+    const calls = stubApi((call) =>
+      call.method === "POST" && call.path.endsWith("/price-adjustment")
+        ? json({ updated: 2 })
+        : undefined,
+    );
+    renderPages(<RepairsPage key="r" />);
+    const user = userEvent.setup();
+    await screen.findByText("Cambio de capacitor");
+
+    // Con la falla eléctrica se ve solo el capacitor, pero el aumento es para toda la lista:
+    // el capacitor y la válvula inversora (el filtro está en $0).
+    await user.selectOptions(selector("Falla"), "f2");
+    expect(screen.getByText(/Cambia el precio de las reparaciones activas\./)).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Aumento en bloque (%)"), "10");
+    await user.click(screen.getByRole("button", { name: "Aplicar a toda la lista" }));
+
+    const confirmar = screen.getByRole("group", { name: "Confirmar aumento" });
+    expect(confirmar).toHaveTextContent("Vas a subir un 10% el precio de 2 reparaciones.");
+    await user.click(within(confirmar).getByRole("button", { name: "Confirmar" }));
+
+    await waitFor(() =>
+      expect(calls).toContainEqual(
+        expect.objectContaining({
+          method: "POST",
+          path: "/api/admin/repairs/price-adjustment",
+          body: { percent: "10" },
+        }),
+      ),
+    );
+    expect(
+      await screen.findByText("Listo: se actualizó el precio de 2 reparaciones."),
+    ).toBeInTheDocument();
   });
 });

@@ -48,6 +48,10 @@ interface EquipmentScopedCatalogViewProps<T extends ScopedItem> {
   filters?: ReactNode;
   /** Etiquetas propias de cada valor, además de "Genérica". */
   badges?: (item: T) => ReactNode;
+  /** Contenido propio debajo de cada valor (por ejemplo, el precio de las reparaciones). */
+  details?: (item: T) => ReactNode;
+  /** Contenido propio antes de la lista (por ejemplo, el aumento en bloque). */
+  toolbar?: ReactNode;
 }
 
 export function EquipmentScopedCatalogView<T extends ScopedItem>({
@@ -61,6 +65,8 @@ export function EquipmentScopedCatalogView<T extends ScopedItem>({
   useUpdate,
   filters,
   badges,
+  details,
+  toolbar,
 }: EquipmentScopedCatalogViewProps<T>) {
   const titleId = useId();
   // También los tipos desactivados, para poder administrar sus valores.
@@ -115,6 +121,8 @@ export function EquipmentScopedCatalogView<T extends ScopedItem>({
         {texts.showInactive}
       </label>
 
+      {toolbar}
+
       {items.isLoading && <p>{texts.loading}</p>}
       {items.isError && <p role="alert">{texts.loadError}</p>}
 
@@ -132,6 +140,7 @@ export function EquipmentScopedCatalogView<T extends ScopedItem>({
                 <span className="catalog__badge">Genérica</span>
               )}
               {badges?.(item)}
+              {details?.(item)}
             </ScopedCatalogItem>
           ))}
         </ul>

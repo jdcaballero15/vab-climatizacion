@@ -436,6 +436,14 @@ Table part_price {
   created_by uuid [ref: > app_user.id, note: 'Nulo en la carga inicial por script']
 }
 
+Table repair_price {
+  id uuid [pk]
+  repair_id uuid [ref: > repair.id, not null]
+  list_price numeric(14,2) [not null, note: 'ADMIN. Precio de venta (E02-12). >= 0. Nunca se edita: un cambio agrega una fila. Sin filas, vale 0']
+  valid_from timestamptz [not null, note: 'El vigente es el último']
+  created_by uuid [ref: > app_user.id, note: 'Nulo en la carga por script']
+}
+
 Table part_usage {
   id uuid [pk]
   work_order_id uuid [ref: > work_order.id, not null, note: 'El total de la orden suma todas sus visitas']

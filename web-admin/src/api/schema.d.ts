@@ -434,6 +434,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/repairs/price-adjustment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Adjust Repair Prices */
+        post: operations["adjust_repair_prices_admin_repairs_price_adjustment_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/repairs/{repair_id}": {
         parameters: {
             query?: never;
@@ -450,6 +467,23 @@ export interface paths {
         head?: never;
         /** Update Repair */
         patch: operations["update_repair_admin_repairs__repair_id__patch"];
+        trace?: never;
+    };
+    "/admin/repairs/{repair_id}/price": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Repair Price */
+        put: operations["set_repair_price_admin_repairs__repair_id__price_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/admin/parts": {
@@ -4229,6 +4263,13 @@ export interface components {
              * Format: uuid
              */
             failure_id: string;
+            /** List Price */
+            list_price: string;
+            /**
+             * Price Updated At
+             * Format: date-time
+             */
+            price_updated_at: string;
         };
         /** RepairCreate */
         RepairCreate: {
@@ -5880,6 +5921,39 @@ export interface operations {
             };
         };
     };
+    adjust_repair_prices_admin_repairs_price_adjustment_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriceAdjustment"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceAdjustmentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_repair_admin_repairs__repair_id__get: {
         parameters: {
             query?: never;
@@ -5923,6 +5997,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RepairUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepairAdminOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_repair_price_admin_repairs__repair_id__price_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repair_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PartPriceUpdate"];
             };
         };
         responses: {

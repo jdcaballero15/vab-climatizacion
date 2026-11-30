@@ -2,7 +2,7 @@
 
 > Generado por `python3 scripts/validate_stories.py --write-index`. No editar a mano.
 
-**Total: 130 historias.** done: 108, draft: 10, icebox: 12
+**Total: 133 historias.** done: 109, draft: 10, icebox: 12, ready: 2
 
 Leyenda: **Bloq.** = decisión abierta que impide implementarla. **Supone** = decisión con propuesta vigente en la que se apoya.
 
@@ -50,6 +50,7 @@ Leyenda: **Bloq.** = decisión abierta que impide implementarla. **Supone** = de
 | [E02-09](E02-catalogos/E02-09-gestionar-escuadrillas-y-tecnicos.md) | Gestionar escuadrillas y técnicos | Debe | M | done | admin | - | - | E01-03, E01-04 |
 | [E02-10](E02-catalogos/E02-10-marcar-que-tipos-de-trabajo-piden-falla-y-reparacion.md) | Marcar qué tipos de trabajo piden falla y reparación | Debe | S | done | admin | - | - | E02-01 |
 | [E02-11](E02-catalogos/E02-11-aumentar-los-precios-en-bloque.md) | Aumentar los precios de materiales en bloque | Debe | S | done | admin | - | - | E02-06 |
+| [E02-12](E02-catalogos/E02-12-reparaciones-con-precio.md) | Reparaciones con precio y lista nueva de Agus | Debe | M | done | admin | - | - | E02-04, E02-11 |
 
 ## E03 Clientes y equipos
 
@@ -85,6 +86,7 @@ Leyenda: **Bloq.** = decisión abierta que impide implementarla. **Supone** = de
 | [E04-13](E04-ordenes/E04-13-abrir-una-orden-de-reparacion-desde-un-cierre.md) | Abrir una orden de reparación desde un cierre | Debería | S | done | admin | - | - | E04-02, E04-08 |
 | [E04-14](E04-ordenes/E04-14-importes-y-estado-de-cobro-minimo.md) | Importes y estado de cobro de una orden terminada (versión mínima) | Debe | S | done | admin | - | D-004 | E04-08, E00-04 |
 | [E04-15](E04-ordenes/E04-15-totales-de-las-ordenes-cerradas.md) | Totales de las órdenes cerradas | Debería | S | done | admin, owner | - | - | E04-05, E04-14 |
+| [E04-16](E04-ordenes/E04-16-precio-de-las-reparaciones-en-la-orden.md) | Precio de las reparaciones en la orden | Debe | M | ready | admin | - | - | E02-12, E05-16, E05-05, E04-11 |
 
 ## E05 App del técnico
 
@@ -102,6 +104,7 @@ Leyenda: **Bloq.** = decisión abierta que impide implementarla. **Supone** = de
 | [E05-13](E05-app-tecnico/E05-13-no-perder-un-cierre-si-se-corta-la-conexion.md) | No perder un cierre si se corta la conexión | Debe | M | done | technician | - | - | E05-04, E05-12, E05-06 |
 | [E05-14](E05-app-tecnico/E05-14-ver-las-ordenes-hechas-esta-semana.md) | Ver las órdenes hechas esta semana | Debería | S | done | technician | - | - | E05-01, E05-04 |
 | [E05-15](E05-app-tecnico/E05-15-agregar-el-equipo-desde-el-celular.md) | Agregar el equipo desde el celular | Debería | M | done | technician | - | D-002, D-013 | E03-10, E04-12, E05-02 |
+| [E05-16](E05-app-tecnico/E05-16-varias-reparaciones-por-visita.md) | Varias reparaciones por visita | Debe | L | ready | technician, admin | - | - | E05-04, E02-12 |
 
 ## E06 Órdenes de taller
 
