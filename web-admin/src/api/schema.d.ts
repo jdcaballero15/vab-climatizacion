@@ -2547,7 +2547,7 @@ export interface components {
          * ClosureAdminOut
          * @description Lo que cargó la escuadrilla al cerrar, para que administración lo revise (E04-08).
          *
-         *     Falla y reparación vienen como texto: el nombre del catálogo o lo escrito en "Otro".
+         *     Falla y reparaciones vienen como texto: el nombre del catálogo o lo escrito en "Otro".
          */
         ClosureAdminOut: {
             outcome: components["schemas"]["ClosureOutcome"];
@@ -2566,12 +2566,10 @@ export interface components {
             tasks: string[];
             /** Failure */
             failure: string | null;
-            /** Repair */
-            repair: string | null;
             /** Failure Is Other */
             failure_is_other: boolean;
-            /** Repair Is Other */
-            repair_is_other: boolean;
+            /** Repairs */
+            repairs: components["schemas"]["ClosureRepairAdminOut"][];
             equipment_condition: components["schemas"]["EquipmentCondition"] | null;
             not_done_reason: components["schemas"]["NotDoneReason"] | null;
             /** Observation */
@@ -2631,6 +2629,11 @@ export interface components {
             failure_id?: string | null;
             /** Failure Other Text */
             failure_other_text?: string | null;
+            /**
+             * Repair Ids
+             * @default []
+             */
+            repair_ids: string[];
             /** Repair Id */
             repair_id?: string | null;
             /** Repair Other Text */
@@ -2695,6 +2698,13 @@ export interface components {
             content_type: string;
             /** Url */
             url: string;
+        };
+        /** ClosureRepairAdminOut */
+        ClosureRepairAdminOut: {
+            /** Name */
+            name: string;
+            /** Is Other */
+            is_other: boolean;
         };
         /** ClosureSignatureAdminOut */
         ClosureSignatureAdminOut: {

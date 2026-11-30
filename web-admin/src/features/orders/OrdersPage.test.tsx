@@ -176,9 +176,8 @@ const CIERRE: ClosureDetail = {
   technicians: ["Ana Ficticia", "Beto Inventado"],
   tasks: ["Carga de gas", "Limpieza de filtros"],
   failure: "Pérdida de gas",
-  repair: "Soldadura en la cañería",
   failure_is_other: false,
-  repair_is_other: false,
+  repairs: [{ name: "Soldadura en la cañería", is_other: false }],
   equipment_condition: "working_with_notes",
   not_done_reason: null,
   observation: "Revisar en un mes.",
@@ -1263,12 +1262,21 @@ describe("OrdersPage", () => {
     });
 
     // E04-08, criterio 5: lo escrito a mano en "Otro" se destaca al revisar.
+    // E05-16: varias reparaciones en una fila, con la de "Otro" destacada.
     it('destaca la falla o la reparación escrita en "Otro"', async () => {
-      const detalle = await verCierre({ ...CIERRE, repair_is_other: true });
+      const detalle = await verCierre({
+        ...CIERRE,
+        repairs: [
+          { name: "Carga de gas", is_other: false },
+          { name: "Soldadura en la cañería", is_other: true },
+        ],
+      });
 
-      const reparacion = within(detalle).getByText("Reparación").parentElement!;
+      const reparacion = within(detalle).getByText("Reparaciones").parentElement!;
       expect(reparacion).toHaveClass("orders__closure-other");
-      expect(within(reparacion).getByText("Otro")).toBeInTheDocument();
+      expect(within(reparacion).getByRole("definition")).toHaveTextContent(
+        "Carga de gas, Otro Soldadura en la cañería",
+      );
       const falla = within(detalle).getByText("Falla").parentElement!;
       expect(falla).not.toHaveClass("orders__closure-other");
     });

@@ -828,7 +828,7 @@ describe("ClientsPage", () => {
       technicians: ["Ana Ficticia"],
       tasks: [],
       failure: "Pérdida de gas",
-      repair: "Soldadura en la cañería",
+      repairs: [{ name: "Soldadura en la cañería", is_other: false }],
       equipment_condition: "working",
       not_done_reason: null,
       observation: null,

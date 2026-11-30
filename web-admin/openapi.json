@@ -9176,24 +9176,16 @@
             ],
             "title": "Failure"
           },
-          "repair": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Repair"
-          },
           "failure_is_other": {
             "type": "boolean",
             "title": "Failure Is Other"
           },
-          "repair_is_other": {
-            "type": "boolean",
-            "title": "Repair Is Other"
+          "repairs": {
+            "items": {
+              "$ref": "#/components/schemas/ClosureRepairAdminOut"
+            },
+            "type": "array",
+            "title": "Repairs"
           },
           "equipment_condition": {
             "anyOf": [
@@ -9282,9 +9274,8 @@
           "technicians",
           "tasks",
           "failure",
-          "repair",
           "failure_is_other",
-          "repair_is_other",
+          "repairs",
           "equipment_condition",
           "not_done_reason",
           "observation",
@@ -9294,7 +9285,7 @@
           "no_signature_text"
         ],
         "title": "ClosureAdminOut",
-        "description": "Lo que cargó la escuadrilla al cerrar, para que administración lo revise (E04-08).\n\nFalla y reparación vienen como texto: el nombre del catálogo o lo escrito en \"Otro\"."
+        "description": "Lo que cargó la escuadrilla al cerrar, para que administración lo revise (E04-08).\n\nFalla y reparaciones vienen como texto: el nombre del catálogo o lo escrito en \"Otro\"."
       },
       "ClosureCheckAdminOut": {
         "properties": {
@@ -9406,6 +9397,15 @@
               }
             ],
             "title": "Failure Other Text"
+          },
+          "repair_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Repair Ids",
+            "default": []
           },
           "repair_id": {
             "anyOf": [
@@ -9628,6 +9628,24 @@
           "url"
         ],
         "title": "ClosurePhotoAdminOut"
+      },
+      "ClosureRepairAdminOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "is_other": {
+            "type": "boolean",
+            "title": "Is Other"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "is_other"
+        ],
+        "title": "ClosureRepairAdminOut"
       },
       "ClosureSignatureAdminOut": {
         "properties": {
