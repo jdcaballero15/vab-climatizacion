@@ -4,7 +4,7 @@ title: "Precio de las reparaciones en la orden"
 epic: E04
 phase: 1
 priority: must
-status: ready
+status: in_progress
 roles: [admin]
 size: M
 areas: [backend, web-admin]
@@ -38,6 +38,8 @@ Validadas con Gonza el 2026-11-30:
 
 - **Opción A:** "Reparaciones" es una línea propia y automática, como materiales. "Mano de obra" queda cargada a mano solo para lo que está fuera de la lista; en una orden normal queda en 0.
 - El precio se congela **al aprobar**, como materiales (regla 4 de CLAUDE.md).
+- **Órdenes ya aprobadas antes de esta historia:** sus reparaciones valen $0, así sus totales no cambian (Gonza, 2026-11-30).
+- **Órdenes terminadas sin aprobar al salir esta historia:** suman las reparaciones; si además tienen mano de obra cargada a mano, la pantalla avisa para revisar que no se cobre dos veces (Gonza, 2026-11-30, opción A).
 - **Administración saca y agrega reparaciones** antes de aprobar, como con materiales. Resuelve, entre otras cosas, la orden devuelta a la escuadrilla (E04-08) que se cierra dos veces con la misma reparación: cuentan todos los cierres y Agus saca la repetida.
 
 Decisiones de implementación (de MendoData, para revisar):
