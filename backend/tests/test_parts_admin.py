@@ -184,3 +184,83 @@ async def test_otros_roles_no_acceden(admin: User, role: UserRole) -> None:
         ]
 
     assert [r.status_code for r in respuestas] == [403, 403, 403, 403]
+
+
+async def _precio(client: AsyncClient, admin: User, part_id: str, precio: str) -> None:
+    response = await client.put(
+        f"/admin/parts/{part_id}/price", json={"list_price": precio}, headers=_auth(admin)
+    )
+    assert response.status_code == 200, response.text
+
+
+# E02-11, criterios 1 y 2: el aumento en bloque agrega un precio a los activos con precio,
+# redondeado a dos decimales, y deja igual a los desactivados y a los que están en cero.
+async def test_aumento_en_bloque(admin: User) -> None:
+    async with _client() as client:
+        gas = await _crear(client, admin, "Gas R410A")
+        cano = await _crear(client, admin, "Caño 1/4", "metro")
+        await _crear(client, admin, "Capacitor 35 uF", "unidad")
+        viejo = await _crear(client, admin, "Filtro viejo", "unidad")
+        await _precio(client, admin, gas["id"], "1000")
+        await _precio(client, admin, cano["id"], "333.33")
+        await _precio(client, admin, viejo["id"], "500")
+        await client.patch(
+            f"/admin/parts/{viejo['id']}", json={"is_active": False}, headers=_auth(admin)
+        )
+        aumento = await client.post(
+            "/admin/parts/price-adjustment", json={"percent": "10"}, headers=_auth(admin)
+        )
+        listado = await client.get(
+            "/admin/parts", params={"include_inactive": True}, headers=_auth(admin)
+        )
+
+    assert aumento.status_code == 200, aumento.text
+    assert aumento.json() == {"updated": 2}
+    precios = {p["name"]: p["list_price"] for p in listado.json()}
+    assert precios == {
+        "Capacitor 35 uF": "0.00",
+        "Caño 1/4": "366.66",
+        "Filtro viejo": "500.00",
+        "Gas R410A": "1100.00",
+    }
+    async with SessionLocal() as session:
+        # 4 altas en cero, 3 precios a mano y 2 del aumento: nada se pisa.
+        assert await session.scalar(select(func.count()).select_from(PartPrice)) == 9
+
+
+# E02-11, criterio 3: un porcentaje negativo baja los precios.
+async def test_baja_en_bloque(admin: User) -> None:
+    async with _client() as client:
+        gas = await _crear(client, admin, "Gas R410A")
+        await _precio(client, admin, gas["id"], "1000")
+        baja = await client.post(
+            "/admin/parts/price-adjustment", json={"percent": "-5.5"}, headers=_auth(admin)
+        )
+        listado = await client.get("/admin/parts", headers=_auth(admin))
+
+    assert baja.json() == {"updated": 1}
+    assert listado.json()[0]["list_price"] == "945.00"
+
+
+# E02-11, criterio 5.
+@pytest.mark.parametrize("porcentaje", ["0", "-100", "-150", "1000.01", "10.123", "abc"])
+async def test_porcentaje_invalido_se_rechaza(admin: User, porcentaje: str) -> None:
+    async with _client() as client:
+        response = await client.post(
+            "/admin/parts/price-adjustment", json={"percent": porcentaje}, headers=_auth(admin)
+        )
+
+    assert response.status_code == 422
+
+
+# E02-11, criterio 7.
+@pytest.mark.parametrize("role", [UserRole.technician, UserRole.owner])
+async def test_otros_roles_no_aplican_el_aumento(admin: User, role: UserRole) -> None:
+    otro = make_user(email=f"{role.value}@ot-demo.com", role=role)
+    await _seed([otro])
+    async with _client() as client:
+        response = await client.post(
+            "/admin/parts/price-adjustment", json={"percent": "10"}, headers=_auth(otro)
+        )
+
+    assert response.status_code == 403

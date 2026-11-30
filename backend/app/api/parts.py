@@ -4,7 +4,14 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.deps import SessionDep, require_role
-from app.api.schemas.part import PartAdminOut, PartCreate, PartPriceUpdate, PartUpdate
+from app.api.schemas.part import (
+    PartAdminOut,
+    PartCreate,
+    PartPriceUpdate,
+    PartUpdate,
+    PriceAdjustment,
+    PriceAdjustmentOut,
+)
 from app.db.models.user import User, UserRole
 from app.services import parts as parts_service
 
@@ -28,6 +35,14 @@ async def create_part(payload: PartCreate, session: SessionDep, admin: AdminOnly
         return await parts_service.create_part(session, payload, admin)
     except parts_service.PartNameAlreadyExistsError:
         raise _name_taken() from None
+
+
+@router.post("/price-adjustment", response_model=PriceAdjustmentOut)
+async def adjust_prices(
+    payload: PriceAdjustment, session: SessionDep, admin: AdminOnly
+) -> PriceAdjustmentOut:
+    updated = await parts_service.adjust_prices(session, payload, admin)
+    return PriceAdjustmentOut(updated=updated)
 
 
 @router.patch("/{part_id}", response_model=PartAdminOut)

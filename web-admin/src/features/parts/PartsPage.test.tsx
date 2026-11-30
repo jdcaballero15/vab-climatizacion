@@ -209,4 +209,77 @@ describe("PartsPage", () => {
     expect(screen.getByLabelText("Buscar material")).toHaveValue("Gas R410A");
     expect(screen.queryByText("Caño de cobre 1/4")).not.toBeInTheDocument();
   });
+
+  it("aplica un aumento en bloque después de confirmar y muestra los precios nuevos", async () => {
+    let aumentado = false;
+    const calls = stubApi((call) => {
+      if (call.method === "POST" && call.path === "/api/admin/parts/price-adjustment") {
+        aumentado = true;
+        return json({ updated: 1 });
+      }
+      if (call.method === "GET" && aumentado) {
+        return json([{ ...CANO, list_price: "1650.55" }, GAS]);
+      }
+      return undefined;
+    });
+    renderPage();
+    const user = userEvent.setup();
+
+    await screen.findByText("Gas R410A");
+    await user.type(screen.getByLabelText("Aumento en bloque (%)"), "10");
+    await user.click(screen.getByRole("button", { name: "Aplicar a toda la lista" }));
+
+    // Gas está en $0: solo cambia el caño.
+    const confirmar = screen.getByRole("group", { name: "Confirmar aumento" });
+    expect(confirmar).toHaveTextContent("Vas a subir un 10% el precio de 1 material.");
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+    await user.click(within(confirmar).getByRole("button", { name: "Confirmar" }));
+
+    await waitFor(() =>
+      expect(calls).toContainEqual(
+        expect.objectContaining({
+          method: "POST",
+          path: "/api/admin/parts/price-adjustment",
+          body: { percent: "10" },
+        }),
+      ),
+    );
+    expect(
+      await screen.findByText("Listo: se actualizó el precio de 1 material."),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByLabelText("Precio de Caño de cobre 1/4")).toHaveValue("1650,55"),
+    );
+  });
+
+  it("baja con porcentaje negativo y se puede cancelar", async () => {
+    const calls = stubApi();
+    renderPage();
+    const user = userEvent.setup();
+
+    await screen.findByText("Gas R410A");
+    await user.type(screen.getByLabelText("Aumento en bloque (%)"), "-5,5");
+    await user.click(screen.getByRole("button", { name: "Aplicar a toda la lista" }));
+
+    const confirmar = screen.getByRole("group", { name: "Confirmar aumento" });
+    expect(confirmar).toHaveTextContent("Vas a bajar un 5,5% el precio de 1 material.");
+    await user.click(within(confirmar).getByRole("button", { name: "Cancelar" }));
+
+    expect(screen.queryByRole("group", { name: "Confirmar aumento" })).not.toBeInTheDocument();
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+  });
+
+  it.each(["0", "-100", "1001", "10,123", "diez"])("no acepta el porcentaje %s", async (valor) => {
+    const calls = stubApi();
+    renderPage();
+    const user = userEvent.setup();
+
+    await screen.findByText("Gas R410A");
+    await user.type(screen.getByLabelText("Aumento en bloque (%)"), valor);
+    await user.click(screen.getByRole("button", { name: "Aplicar a toda la lista" }));
+
+    expect(await screen.findByText(/Revisá el porcentaje/)).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Confirmar aumento" })).not.toBeInTheDocument();
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+  });
 });

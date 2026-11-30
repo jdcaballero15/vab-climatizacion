@@ -3,7 +3,8 @@
 import uuid
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from decimal import Decimal
+from datetime import UTC, datetime
+from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,10 +15,13 @@ from app.api.schemas.part import (
     PartCreate,
     PartPriceUpdate,
     PartUpdate,
+    PriceAdjustment,
 )
 from app.db.models.part import Part, PartPrice
 from app.db.models.user import User
 from app.db.repositories.part import PartRepository
+
+CENTS = Decimal("0.01")
 
 
 class PartNotFoundError(Exception):
@@ -81,6 +85,31 @@ async def set_price(
     await session.refresh(part)
     await session.refresh(price)
     return _out(part, price)
+
+
+async def adjust_prices(session: AsyncSession, data: PriceAdjustment, actor: User) -> int:
+    """Aplica el porcentaje a los activos con precio (E02-11). Los que están en 0 siguen así.
+
+    Todos los precios nuevos llevan la misma fecha: en el historial se ve como un solo aumento.
+    """
+    repo = PartRepository(session)
+    parts = await repo.list_by_status(include_inactive=False)
+    prices = await repo.current_prices([part.id for part in parts])
+    factor = 1 + data.percent / 100
+    now = datetime.now(UTC)
+    new_prices = [
+        PartPrice(
+            part_id=price.part_id,
+            list_price=(price.list_price * factor).quantize(CENTS, rounding=ROUND_HALF_UP),
+            valid_from=now,
+            created_by=actor.id,
+        )
+        for price in prices.values()
+        if price.list_price > 0
+    ]
+    session.add_all(new_prices)
+    await session.commit()
+    return len(new_prices)
 
 
 async def current_price_map(

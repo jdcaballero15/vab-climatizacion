@@ -2743,3 +2743,20 @@ button.tabs__tab.active {
 .clients__add {
   margin-top: 0.5rem;
 }
+
+/* E02-11: aumento en bloque de la lista de precios. */
+.parts__adjust {
+  margin-bottom: 1rem;
+}
+
+.parts__adjust-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.parts__adjust-form input {
+  width: 6rem;
+  margin-left: 0.25rem;
+}

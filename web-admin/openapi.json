@@ -1937,6 +1937,52 @@
         }
       }
     },
+    "/admin/parts/price-adjustment": {
+      "post": {
+        "tags": [
+          "catálogos"
+        ],
+        "summary": "Adjust Prices",
+        "operationId": "adjust_prices_admin_parts_price_adjustment_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceAdjustment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceAdjustmentOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/admin/parts/{part_id}": {
       "patch": {
         "tags": [
@@ -13698,6 +13744,43 @@
         ],
         "title": "PlanOpenOrderOut",
         "description": "La última orden generada que todavía no se cerró ni se canceló."
+      },
+      "PriceAdjustment": {
+        "properties": {
+          "percent": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000.0,
+                "exclusiveMinimum": -100.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Percent"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "percent"
+        ],
+        "title": "PriceAdjustment",
+        "description": "Porcentaje que se aplica a toda la lista (E02-11). Negativo, baja."
+      },
+      "PriceAdjustmentOut": {
+        "properties": {
+          "updated": {
+            "type": "integer",
+            "title": "Updated"
+          }
+        },
+        "type": "object",
+        "required": [
+          "updated"
+        ],
+        "title": "PriceAdjustmentOut"
       },
       "PromoteOut": {
         "properties": {

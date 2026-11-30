@@ -470,6 +470,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/parts/price-adjustment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Adjust Prices */
+        post: operations["adjust_prices_admin_parts_price_adjustment_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/parts/{part_id}": {
         parameters: {
             query?: never;
@@ -4112,6 +4129,19 @@ export interface components {
              */
             due_on: string;
         };
+        /**
+         * PriceAdjustment
+         * @description Porcentaje que se aplica a toda la lista (E02-11). Negativo, baja.
+         */
+        PriceAdjustment: {
+            /** Percent */
+            percent: number | string;
+        };
+        /** PriceAdjustmentOut */
+        PriceAdjustmentOut: {
+            /** Updated */
+            updated: number;
+        };
         /** PromoteOut */
         PromoteOut: {
             /** Updated */
@@ -5967,6 +5997,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PartAdminOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    adjust_prices_admin_parts_price_adjustment_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriceAdjustment"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceAdjustmentOut"];
                 };
             };
             /** @description Validation Error */
