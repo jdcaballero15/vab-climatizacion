@@ -37,13 +37,13 @@ Validadas con Gonza el 2026-11-30, a pedido de Agus:
 - **El precio que se cobra es la columna "Precio Venta"** (la H de la planilla). Se guarda redondeado a centavos.
 - Las reparaciones nuevas son **genéricas** (para todo tipo de equipo): la planilla no separa por tipo.
 - **Administración también puede aumentar o bajar los precios en bloque** (pedido explícito de Gonza).
-- **La planilla no entra al repositorio** (es público y tiene costos y márgenes). Se carga pegando un CSV `falla;reparación;precio` en el Shell de Render, como los materiales (E02-05).
+- **La planilla no entra al repositorio** (es público y tiene costos y márgenes). Se carga con un CSV `falla,reparacion,precio` en el Shell de Render, como los materiales (E02-05).
 
 ## Notas técnicas
 
 - Tabla `repair_price` igual a `part_price` (`list_price NUMERIC(14,2) >= 0`, `valid_from`, `created_by`), migración reversible `b4e6d8f0a213`.
 - `PUT /admin/repairs/{id}/price` y `POST /admin/repairs/price-adjustment`. `RepairAdminOut` suma `list_price` y `price_updated_at`.
-- Script `python -m app.repairs_import` que lee el CSV de la entrada estándar: crea las fallas que falten, crea o reactiva las reparaciones con su precio, y desactiva las fallas y reparaciones que no están en el CSV.
+- Script `python -m app.repairs_import archivo.csv`: crea las fallas que falten, crea o reactiva las reparaciones con su precio, y desactiva las fallas y reparaciones que no están en el CSV.
 
 Decisiones de implementación (de MendoData, para revisar):
 
@@ -55,7 +55,8 @@ Decisiones de implementación (de MendoData, para revisar):
 
 - **Una reparación sin precio cargado vale 0** (con la fecha de alta como "actualizado"): no se crea una fila en 0 al dar de alta ni en la migración. Así el alta del catálogo, que también usan "Otro" (E02-07) y el CSV (E02-08), no cambia.
 - `app/services/repair_prices.py`: precios en las respuestas de administración, `set_price`, `adjust_prices` e `import_repairs`. La cuenta del ajuste (`app/services/prices.py`) es la misma que la de materiales.
-- `python -m app.repairs_import archivo.csv` (columnas `falla,reparacion,precio`, precio con punto decimal): todo en una transacción. Rechaza `1.234,50`, `$100` o vacío indicando la fila, sin cargar nada. Al reutilizar, la reparación y la falla toman el nombre del CSV.
+- `python -m app.repairs_import archivo.csv` (columnas `falla,reparacion,precio`, precio con punto decimal): todo en una transacción. Rechaza `1.234,50`, `$100`, un precio vacío, una coma de más (con o sin comillas) o una reparación repetida, indicando la fila, sin cargar nada. En el Shell de Render el archivo se crea pegándolo con `cat > /tmp/reparaciones.csv <<'FIN'` ... `FIN` y después se corre el script; `/tmp` no queda en el repositorio. Al reutilizar, la reparación y la falla toman el nombre del CSV.
+- El aumento en bloque toma todas las reparaciones activas, aunque su falla esté desactivada (la pantalla cuenta igual). Después de la carga no quedan casos así.
 - web-admin: el precio se edita debajo de cada reparación; el aumento en bloque va arriba de la lista y cuenta toda la lista, aunque haya un tipo o una falla elegidos. `PriceAdjustmentForm` y `PriceField` pasaron a `features/catalogs` y los usan materiales y reparaciones.
 
 ## Fuera de alcance

@@ -35,14 +35,25 @@ def read_csv(path: Path) -> list[tuple[str, str, Decimal]]:
         if reader.fieldnames is None or not set(COLUMNS) <= set(reader.fieldnames):
             raise ValueError('El CSV tiene que tener las columnas "falla,reparacion,precio".')
         rows: list[tuple[str, str, Decimal]] = []
+        seen: dict[str, int] = {}
         for line, row in enumerate(reader, start=2):
             failure, repair, price = (str(row.get(column) or "").strip() for column in COLUMNS)
+            # Una coma de más (decimal o de miles sin comillas) corre el precio de columna.
+            if row.get(None):
+                raise ValueError(
+                    f"Fila {line} ({repair}): tiene columnas de más. ¿El precio tiene coma "
+                    "decimal o separador de miles? Va con punto decimal y sin miles: 1234.50."
+                )
             if not (failure or repair or price):
                 continue
             if not failure or not repair:
                 raise ValueError(f"Fila {line}: falta la falla o la reparación.")
             if not PRICE.match(price):
                 raise ValueError(f'Fila {line} ({repair}): el precio "{price}" no es válido.')
+            key = " ".join(repair.split()).lower()
+            if key in seen:
+                raise ValueError(f"{repair} está repetida (filas {seen[key]} y {line}).")
+            seen[key] = line
             rows.append((failure, repair, Decimal(price).quantize(CENTS, ROUND_HALF_UP)))
         return rows
 

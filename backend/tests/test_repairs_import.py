@@ -180,3 +180,24 @@ async def test_precio_mal_escrito_se_rechaza_sin_cargar_nada(
     assert main([str(archivo)]) == 1
     assert "Reparación A2" in capsys.readouterr().err
     assert await _count(Repair) == 0
+
+
+# Sin comillas, la coma decimal o de miles parte el precio en dos columnas: se rechaza.
+@pytest.mark.parametrize("fila", ["F1,R1,1.234,50", "F1,R1,1,234.50", "F1,R1,1234,50"])
+def test_precio_partido_por_una_coma_se_rechaza(tmp_path: Path, fila: str) -> None:
+    archivo = tmp_path / "reparaciones.csv"
+    archivo.write_text(f"falla,reparacion,precio\n{fila}\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="Fila 2"):
+        read_csv(archivo)
+
+
+# La lista no repite reparaciones: si una aparece dos veces, se rechaza con las dos filas.
+def test_reparacion_repetida_se_rechaza(tmp_path: Path) -> None:
+    archivo = tmp_path / "reparaciones.csv"
+    archivo.write_text(
+        "falla,reparacion,precio\nF1,Cambio de X,100\nF2,cambio  de x,200\n", encoding="utf-8"
+    )
+
+    with pytest.raises(ValueError, match="filas 2 y 3"):
+        read_csv(archivo)
