@@ -2,7 +2,7 @@
 
 > Generado por `python3 scripts/validate_stories.py --write-index`. No editar a mano.
 
-**Total: 133 historias.** done: 108, draft: 10, icebox: 12, ready: 3
+**Total: 133 historias.** done: 109, draft: 10, icebox: 12, ready: 2
 
 Leyenda: **Bloq.** = decisión abierta que impide implementarla. **Supone** = decisión con propuesta vigente en la que se apoya.
 
@@ -50,7 +50,7 @@ Leyenda: **Bloq.** = decisión abierta que impide implementarla. **Supone** = de
 | [E02-09](E02-catalogos/E02-09-gestionar-escuadrillas-y-tecnicos.md) | Gestionar escuadrillas y técnicos | Debe | M | done | admin | - | - | E01-03, E01-04 |
 | [E02-10](E02-catalogos/E02-10-marcar-que-tipos-de-trabajo-piden-falla-y-reparacion.md) | Marcar qué tipos de trabajo piden falla y reparación | Debe | S | done | admin | - | - | E02-01 |
 | [E02-11](E02-catalogos/E02-11-aumentar-los-precios-en-bloque.md) | Aumentar los precios de materiales en bloque | Debe | S | done | admin | - | - | E02-06 |
-| [E02-12](E02-catalogos/E02-12-reparaciones-con-precio.md) | Reparaciones con precio y lista nueva de Agus | Debe | M | ready | admin | - | - | E02-04, E02-11 |
+| [E02-12](E02-catalogos/E02-12-reparaciones-con-precio.md) | Reparaciones con precio y lista nueva de Agus | Debe | M | done | admin | - | - | E02-04, E02-11 |
 
 ## E03 Clientes y equipos
 

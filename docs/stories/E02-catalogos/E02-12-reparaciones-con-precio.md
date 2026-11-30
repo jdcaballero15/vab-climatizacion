@@ -4,7 +4,7 @@ title: "Reparaciones con precio y lista nueva de Agus"
 epic: E02
 phase: 1
 priority: must
-status: ready
+status: done
 roles: [admin]
 size: M
 areas: [backend, web-admin]
@@ -41,7 +41,7 @@ Validadas con Gonza el 2026-11-30, a pedido de Agus:
 
 ## Notas técnicas
 
-- Tabla `repair_price` igual a `part_price` (`list_price NUMERIC(14,2) >= 0`, `valid_from`, `created_by`), migración reversible. Cada reparación existente arranca con una fila en 0.
+- Tabla `repair_price` igual a `part_price` (`list_price NUMERIC(14,2) >= 0`, `valid_from`, `created_by`), migración reversible `b4e6d8f0a213`.
 - `PUT /admin/repairs/{id}/price` y `POST /admin/repairs/price-adjustment`. `RepairAdminOut` suma `list_price` y `price_updated_at`.
 - Script `python -m app.repairs_import` que lee el CSV de la entrada estándar: crea las fallas que falten, crea o reactiva las reparaciones con su precio, y desactiva las fallas y reparaciones que no están en el CSV.
 
@@ -50,6 +50,13 @@ Decisiones de implementación (de MendoData, para revisar):
 - El script busca cada reparación por nombre (sin distinguir mayúsculas ni espacios, como el índice). Si ya existe, genérica o de un tipo de equipo, la reutiliza: la pasa a la falla nueva, la deja genérica, activa y con el precio. Las órdenes viejas no cambian: el cierre guarda su propia falla y el nombre es el mismo. Las copias de otros tipos con ese nombre quedan desactivadas.
 - La planilla no repite nombres entre fallas, así que la regla de nombre único no cambia.
 - El script se corre a la noche, sin órdenes en curso (ver E05-16 para los borradores).
+
+## Notas de implementación
+
+- **Una reparación sin precio cargado vale 0** (con la fecha de alta como "actualizado"): no se crea una fila en 0 al dar de alta ni en la migración. Así el alta del catálogo, que también usan "Otro" (E02-07) y el CSV (E02-08), no cambia.
+- `app/services/repair_prices.py`: precios en las respuestas de administración, `set_price`, `adjust_prices` e `import_repairs`. La cuenta del ajuste (`app/services/prices.py`) es la misma que la de materiales.
+- `python -m app.repairs_import archivo.csv` (columnas `falla,reparacion,precio`, precio con punto decimal): todo en una transacción. Rechaza `1.234,50`, `$100` o vacío indicando la fila, sin cargar nada. Al reutilizar, la reparación y la falla toman el nombre del CSV.
+- web-admin: el precio se edita debajo de cada reparación; el aumento en bloque va arriba de la lista y cuenta toda la lista, aunque haya un tipo o una falla elegidos. `PriceAdjustmentForm` y `PriceField` pasaron a `features/catalogs` y los usan materiales y reparaciones.
 
 ## Fuera de alcance
 
