@@ -158,6 +158,83 @@ function NewPartForm({ existing }: { existing: Part[] }) {
 function PartRow({ part }: { part: Part }) {
   const update = useUpdatePart(part.id);
   const setPrice = useSetPartPrice(part.id);
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(part.name);
+  const [unit, setUnit] = useState(part.unit);
+  const [invalid, setInvalid] = useState<string | null>(null);
+
+  function startEditing() {
+    setName(part.name);
+    setUnit(part.unit);
+    setInvalid(null);
+    update.reset();
+    setEditing(true);
+  }
+
+  // Cambia el nombre en todas las órdenes y el stock: apuntan al material, no copian el texto.
+  function save() {
+    if (!name.trim()) {
+      setInvalid("Escribí el nombre del material.");
+      return;
+    }
+    setInvalid(null);
+    update.mutate(
+      { name: name.trim(), unit: unit.trim() || "unidad" },
+      { onSuccess: () => setEditing(false) },
+    );
+  }
+
+  if (editing) {
+    const error =
+      invalid ??
+      (update.error
+        ? update.error instanceof NameTakenError
+          ? NAME_TAKEN
+          : "No se pudo guardar."
+        : null);
+    return (
+      <tr className={part.is_active ? undefined : "catalog__inactive"}>
+        <th scope="row">
+          <input
+            aria-label={`Nombre de ${part.name}`}
+            value={name}
+            maxLength={255}
+            onChange={(event) => setName(event.target.value)}
+          />
+          {error && (
+            <p className="catalog__error" role="alert">
+              {error}
+            </p>
+          )}
+        </th>
+        <td>
+          <input
+            aria-label={`Unidad de ${part.name}`}
+            list="part-units"
+            value={unit}
+            maxLength={20}
+            onChange={(event) => setUnit(event.target.value)}
+          />
+        </td>
+        <td>
+          <PriceField
+            name={part.name}
+            listPrice={part.list_price}
+            updatedAt={part.price_updated_at}
+            setPrice={setPrice}
+          />
+        </td>
+        <td>
+          <button type="button" className="btn--primary" disabled={update.isPending} onClick={save}>
+            Guardar
+          </button>
+          <button type="button" disabled={update.isPending} onClick={() => setEditing(false)}>
+            Cancelar
+          </button>
+        </td>
+      </tr>
+    );
+  }
 
   return (
     <tr className={part.is_active ? undefined : "catalog__inactive"}>
@@ -172,6 +249,9 @@ function PartRow({ part }: { part: Part }) {
         />
       </td>
       <td>
+        <button type="button" onClick={startEditing}>
+          Editar
+        </button>
         <button
           type="button"
           disabled={update.isPending}

@@ -189,6 +189,69 @@ describe("PartsPage", () => {
     expect(await screen.findByText("Filtro viejo")).toBeInTheDocument();
   });
 
+  it("edita el nombre y la unidad de un material", async () => {
+    const calls = stubApi();
+    renderPage();
+    const user = userEvent.setup();
+
+    await screen.findByText("Gas R410A");
+    await user.click(within(row("Gas R410A")).getByRole("button", { name: "Editar" }));
+    const name = screen.getByLabelText("Nombre de Gas R410A");
+    await user.clear(name);
+    await user.type(name, "Gas R410A garrafa");
+    const unit = screen.getByLabelText("Unidad de Gas R410A");
+    await user.clear(unit);
+    await user.type(unit, "unidad");
+    await user.click(screen.getByRole("button", { name: "Guardar" }));
+
+    await waitFor(() =>
+      expect(calls).toContainEqual(
+        expect.objectContaining({
+          method: "PATCH",
+          path: "/api/admin/parts/p1",
+          body: { name: "Gas R410A garrafa", unit: "unidad" },
+        }),
+      ),
+    );
+    await waitFor(() => expect(screen.queryByLabelText("Nombre de Gas R410A")).toBeNull());
+  });
+
+  it("al editar no manda un nombre vacío y se puede cancelar", async () => {
+    const calls = stubApi();
+    renderPage();
+    const user = userEvent.setup();
+
+    await screen.findByText("Gas R410A");
+    await user.click(within(row("Gas R410A")).getByRole("button", { name: "Editar" }));
+    await user.clear(screen.getByLabelText("Nombre de Gas R410A"));
+    await user.click(screen.getByRole("button", { name: "Guardar" }));
+
+    expect(await screen.findByText("Escribí el nombre del material.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByLabelText("Nombre de Gas R410A")).toBeNull();
+    expect(screen.getByText("Gas R410A")).toBeInTheDocument();
+    expect(calls.filter((call) => call.method === "PATCH")).toHaveLength(0);
+  });
+
+  it("al editar muestra el mensaje del nombre repetido", async () => {
+    stubApi((call) =>
+      call.method === "PATCH"
+        ? json({ detail: { code: "part_name_already_exists" } }, 409)
+        : undefined,
+    );
+    renderPage();
+    const user = userEvent.setup();
+
+    await screen.findByText("Gas R410A");
+    await user.click(within(row("Gas R410A")).getByRole("button", { name: "Editar" }));
+    const name = screen.getByLabelText("Nombre de Gas R410A");
+    await user.clear(name);
+    await user.type(name, "Caño de cobre 1/4");
+    await user.click(screen.getByRole("button", { name: "Guardar" }));
+
+    expect(await screen.findByText(/Ya existe un material con ese nombre/)).toBeInTheDocument();
+  });
+
   it("filtra por nombre", async () => {
     stubApi();
     renderPage();
