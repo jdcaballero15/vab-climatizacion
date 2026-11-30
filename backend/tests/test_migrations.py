@@ -647,6 +647,12 @@ def test_migracion_de_varias_reparaciones_por_cierre() -> None:
             "'00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000001', "
             "'done', id, '00000000-0000-0000-0000-000000000006' FROM repair "
             "WHERE name = 'Cambio de capacitor'",
+            # Un cierre borrado no pasa: después se suman reparaciones al cobrar (E04-16).
+            "INSERT INTO work_order_closure (id, work_order_id, closed_by, outcome, repair_id, "
+            "idempotency_key, deleted_at) SELECT '00000000-0000-0000-0000-000000000007', "
+            "'00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000001', "
+            "'done', id, '00000000-0000-0000-0000-000000000008', now() FROM repair "
+            "WHERE name = 'Cambio de compresor'",
         )
         command.upgrade(cfg, "head")
         assert _names(

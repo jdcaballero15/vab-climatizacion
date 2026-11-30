@@ -60,7 +60,7 @@ def upgrade() -> None:
     op.execute(
         "INSERT INTO work_order_closure_repair (id, closure_id, repair_id, created_by, "
         "created_at) SELECT gen_random_uuid(), id, repair_id, closed_by, closed_at "
-        "FROM work_order_closure WHERE repair_id IS NOT NULL"
+        "FROM work_order_closure WHERE repair_id IS NOT NULL AND deleted_at IS NULL"
     )
     op.drop_column("work_order_closure", "repair_id")
 
