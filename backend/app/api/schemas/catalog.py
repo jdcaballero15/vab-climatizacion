@@ -1,4 +1,6 @@
 import uuid
+from datetime import datetime
+from decimal import Decimal
 from typing import Annotated, Any
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, StringConstraints
@@ -112,3 +114,6 @@ class RepairUpdate(EquipmentScopedUpdate):
 
 class RepairAdminOut(EquipmentScopedAdminOut):
     failure_id: uuid.UUID
+    # Precio de venta vigente (E02-12). Solo administración.
+    list_price: Decimal
+    price_updated_at: datetime

@@ -1,13 +1,15 @@
 import uuid
 from collections.abc import Sequence
 
-from sqlalchemy import ColumnElement, func, or_
+from sqlalchemy import ColumnElement, func, or_, select
+from sqlalchemy.dialects.postgresql import distinct_on
 
 from app.db.models.catalog import (
     EquipmentScopedCatalog,
     EquipmentType,
     Failure,
     Repair,
+    RepairPrice,
     Task,
     WorkType,
 )
@@ -116,3 +118,18 @@ class FailureRepository(EquipmentScopedRepository[Failure]):
 
 class RepairRepository(EquipmentScopedRepository[Repair]):
     model = Repair
+
+    async def current_prices(self, repair_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, RepairPrice]:
+        """El precio vigente de cada reparación que tiene alguno: el último por vigencia."""
+        if not repair_ids:
+            return {}
+        stmt = (
+            select(RepairPrice)
+            .where(RepairPrice.repair_id.in_(repair_ids), RepairPrice.deleted_at.is_(None))
+            .order_by(
+                RepairPrice.repair_id, RepairPrice.valid_from.desc(), RepairPrice.created_at.desc()
+            )
+            .ext(distinct_on(RepairPrice.repair_id))
+        )
+        result = await self.session.execute(stmt)
+        return {price.repair_id: price for price in result.scalars().all()}

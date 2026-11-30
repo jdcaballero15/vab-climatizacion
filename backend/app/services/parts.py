@@ -4,7 +4,7 @@ import uuid
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,8 +20,7 @@ from app.api.schemas.part import (
 from app.db.models.part import Part, PartPrice
 from app.db.models.user import User
 from app.db.repositories.part import PartRepository
-
-CENTS = Decimal("0.01")
+from app.services.prices import adjusted
 
 
 class PartNotFoundError(Exception):
@@ -95,12 +94,11 @@ async def adjust_prices(session: AsyncSession, data: PriceAdjustment, actor: Use
     repo = PartRepository(session)
     parts = await repo.list_by_status(include_inactive=False)
     prices = await repo.current_prices([part.id for part in parts])
-    factor = 1 + data.percent / 100
     now = datetime.now(UTC)
     new_prices = [
         PartPrice(
             part_id=price.part_id,
-            list_price=(price.list_price * factor).quantize(CENTS, rounding=ROUND_HALF_UP),
+            list_price=adjusted(price.list_price, data.percent),
             valid_from=now,
             created_by=actor.id,
         )

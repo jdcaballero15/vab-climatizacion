@@ -1,6 +1,18 @@
 import uuid
+from datetime import datetime
+from decimal import Decimal
 
-from sqlalchemy import Boolean, ForeignKey, Index, String, text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Numeric,
+    String,
+    func,
+    text,
+)
 from sqlalchemy.orm import Mapped, declared_attr, mapped_column
 
 from app.db.base import TimestampedBase
@@ -92,3 +104,23 @@ class Repair(EquipmentScopedCatalog):
     failure_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("failure.id"), nullable=False, index=True
     )
+
+
+class RepairPrice(TimestampedBase):
+    """Precio de venta de una reparación desde una fecha (E02-12). Nunca se edita: se agrega.
+
+    Igual que part_price: el vigente es el último por valid_from. ADMIN: el técnico nunca lo ve.
+    """
+
+    __tablename__ = "repair_price"
+    __table_args__ = (CheckConstraint("list_price >= 0", name="ck_repair_price_list_price"),)
+
+    repair_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("repair.id"), nullable=False, index=True
+    )
+    list_price: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    valid_from: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    # Nulo en la migración y en la carga por script, que no tienen usuario.
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id"), nullable=True)

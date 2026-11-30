@@ -2,17 +2,23 @@ from collections.abc import AsyncGenerator, Sequence
 
 import pytest
 from httpx import ASGITransport, AsyncClient, Response
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 
 from app.core.security import create_access_token
-from app.db.models.catalog import EquipmentType, Failure, Repair
+from app.db.models.catalog import EquipmentType, Failure, Repair, RepairPrice
 from app.db.models.user import User, UserRole
 from app.db.session import SessionLocal, engine
 from app.main import app
 from tests.factories import make_user
 
-TABLES = [User.__table__, EquipmentType.__table__, Failure.__table__, Repair.__table__]
+TABLES = [
+    User.__table__,
+    EquipmentType.__table__,
+    Failure.__table__,
+    Repair.__table__,
+    RepairPrice.__table__,
+]
 URL = "/admin/repairs"
 NO_EXISTE = "00000000-0000-0000-0000-000000000000"
 # Falla genérica que usan por defecto las reparaciones de los tests.
@@ -184,6 +190,8 @@ async def test_renombrar_reparacion_se_ve_por_id(admin: User, split: EquipmentTy
         "failure_id": await _default_failure_id(),
         "name": "Carga de gas",
         "is_active": True,
+        "list_price": "0.00",
+        "price_updated_at": reparacion["price_updated_at"],
     }
 
 
@@ -394,6 +402,12 @@ async def test_tecnico_y_direccion_reciben_403(
             await client.get(reparacion_url, headers=_auth(otro)),
             await client.patch(reparacion_url, json={"name": "X"}, headers=_auth(otro)),
             await client.patch(reparacion_url, json={"is_active": False}, headers=_auth(otro)),
+            await client.put(
+                f"{reparacion_url}/price", json={"list_price": "1"}, headers=_auth(otro)
+            ),
+            await client.post(
+                f"{URL}/price-adjustment", json={"percent": "10"}, headers=_auth(otro)
+            ),
         ]
     assert [r.status_code for r in respuestas] == [403] * len(respuestas)
 
@@ -465,3 +479,105 @@ async def test_falla_de_un_tipo_solo_admite_reparaciones_de_ese_tipo(
         assert response.status_code == 422
         assert response.json()["detail"]["code"] == "repair_failure_mismatch"
     assert del_mismo_tipo.status_code == 201
+
+
+# E02-12: precio de venta de cada reparación, como los materiales (E02-06, E02-11).
+
+
+async def _precio(client: AsyncClient, admin: User, repair_id: object, precio: str) -> Response:
+    return await client.put(
+        f"{URL}/{repair_id}/price", json={"list_price": precio}, headers=_auth(admin)
+    )
+
+
+# E02-12, criterio 2.
+async def test_reparacion_nueva_arranca_en_cero(admin: User) -> None:
+    async with _client() as client:
+        creada = await _crear_ok(client, admin, "Ajuste de ventilador")
+
+    assert creada["list_price"] == "0.00"
+    assert creada["price_updated_at"]
+
+
+# E02-12, criterios 1 y 4.
+async def test_cambiar_precio_de_reparacion_conserva_el_historial(admin: User) -> None:
+    async with _client() as client:
+        reparacion = await _crear_ok(client, admin, "Ajuste de ventilador")
+        primero = await _precio(client, admin, reparacion["id"], "1500.50")
+        segundo = await _precio(client, admin, reparacion["id"], "1800")
+        listado = await client.get(URL, headers=_auth(admin))
+
+    assert primero.status_code == 200, primero.text
+    assert primero.json()["list_price"] == "1500.50"
+    assert segundo.json()["list_price"] == "1800.00"
+    assert listado.json()[0]["list_price"] == "1800.00"
+    async with SessionLocal() as session:
+        precios = (await session.scalars(select(RepairPrice))).all()
+    assert len(precios) == 2
+    assert {p.created_by for p in precios} == {admin.id}
+
+
+# Una reparación sin fila de precio (cargada fuera del servicio) figura en 0.
+async def test_reparacion_sin_precio_figura_en_cero(admin: User) -> None:
+    await _seed([Repair(name="Ajuste suelto", failure_id=await _default_failure_id())])
+    async with _client() as client:
+        listado = await client.get(URL, headers=_auth(admin))
+
+    assert listado.status_code == 200, listado.text
+    assert listado.json()[0]["list_price"] == "0.00"
+
+
+# E02-12, criterio 3.
+async def test_aumento_en_bloque_de_reparaciones(admin: User) -> None:
+    async with _client() as client:
+        uno = await _crear_ok(client, admin, "Reparación uno")
+        dos = await _crear_ok(client, admin, "Reparación dos")
+        await _crear_ok(client, admin, "Reparación en cero")
+        vieja = await _crear_ok(client, admin, "Reparación vieja")
+        await _precio(client, admin, uno["id"], "1000")
+        await _precio(client, admin, dos["id"], "333.33")
+        await _precio(client, admin, vieja["id"], "500")
+        await client.patch(f"{URL}/{vieja['id']}", json={"is_active": False}, headers=_auth(admin))
+        aumento = await client.post(
+            f"{URL}/price-adjustment", json={"percent": "10"}, headers=_auth(admin)
+        )
+        listado = await client.get(URL, params={"include_inactive": True}, headers=_auth(admin))
+
+    assert aumento.status_code == 200, aumento.text
+    assert aumento.json() == {"updated": 2}
+    assert {r["name"]: r["list_price"] for r in listado.json()} == {
+        "Reparación dos": "366.66",
+        "Reparación en cero": "0.00",
+        "Reparación uno": "1100.00",
+        "Reparación vieja": "500.00",
+    }
+    async with SessionLocal() as session:
+        # 3 precios a mano y 2 del aumento: nada se pisa.
+        assert await session.scalar(select(func.count()).select_from(RepairPrice)) == 5
+
+
+@pytest.mark.parametrize("precio", ["-1", "1.234", "abc"])
+async def test_precio_de_reparacion_invalido(admin: User, precio: str) -> None:
+    async with _client() as client:
+        reparacion = await _crear_ok(client, admin, "Ajuste de ventilador")
+        response = await _precio(client, admin, reparacion["id"], precio)
+
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("porcentaje", ["0", "-100", "1000.01", "10.123"])
+async def test_porcentaje_de_reparaciones_invalido(admin: User, porcentaje: str) -> None:
+    async with _client() as client:
+        response = await client.post(
+            f"{URL}/price-adjustment", json={"percent": porcentaje}, headers=_auth(admin)
+        )
+
+    assert response.status_code == 422
+
+
+async def test_precio_de_reparacion_inexistente_da_404(admin: User) -> None:
+    async with _client() as client:
+        response = await _precio(client, admin, NO_EXISTE, "1")
+
+    assert response.status_code == 404
+    assert response.json()["detail"]["code"] == "repair_not_found"
