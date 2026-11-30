@@ -6,10 +6,18 @@ import { NameTakenError } from "../catalogs/errors";
 import { formatDateTime, toAmount } from "../orders/labels";
 import { findSimilar, matchesSearch } from "./similar";
 import type { Part } from "./types";
-import { useCreatePart, useParts, useSetPartPrice, useUpdatePart } from "./useParts";
+import {
+  useAdjustPrices,
+  useCreatePart,
+  useParts,
+  useSetPartPrice,
+  useUpdatePart,
+} from "./useParts";
 
 const UNIT_SUGGESTIONS = ["unidad", "kg", "metro", "litro"];
 const NAME_TAKEN = "Ya existe un material con ese nombre (puede estar desactivado).";
+// Con signo, coma o punto y hasta dos decimales. El rango lo revisa toPercent.
+const PERCENT = /^-?\d{1,4}([.,]\d{1,2})?$/;
 
 /**
  * Lista de materiales que eligen las escuadrillas y su precio de lista (E02-05, E02-06).
@@ -32,6 +40,8 @@ export function PartsPage() {
       />
 
       <NewPartForm existing={parts.data ?? []} />
+
+      {parts.data && <PriceAdjustmentForm parts={parts.data} />}
 
       <div className="parts__filters">
         <input
@@ -134,11 +144,127 @@ function NewPartForm({ existing }: { existing: Part[] }) {
   );
 }
 
+/** Porcentaje escrito ("-5,5") como lo espera la API ("-5.5"), o null si no vale. */
+function toPercent(text: string): string | null {
+  const clean = text.trim();
+  if (!PERCENT.test(clean)) {
+    return null;
+  }
+  const value = Number(clean.replace(",", "."));
+  return value !== 0 && value > -100 && value <= 1000 ? clean.replace(",", ".") : null;
+}
+
+/**
+ * Aumento (o baja) de toda la lista en un solo paso (E02-11). Pide confirmar antes,
+ * con la cantidad de materiales que van a cambiar: no hay deshacer.
+ */
+function PriceAdjustmentForm({ parts }: { parts: Part[] }) {
+  const adjust = useAdjustPrices();
+  const [text, setText] = useState("");
+  const [percent, setPercent] = useState<string | null>(null);
+  const [invalid, setInvalid] = useState(false);
+  // Los desactivados y los que están en $0 no cambian: es la misma regla que la API.
+  const affected = parts.filter((part) => part.is_active && Number(part.list_price) > 0).length;
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const value = toPercent(text);
+    setInvalid(value === null);
+    setPercent(value);
+    adjust.reset();
+  }
+
+  function handleConfirm() {
+    if (percent === null) {
+      return;
+    }
+    adjust.mutate(percent, {
+      onSuccess: () => {
+        setText("");
+        setPercent(null);
+      },
+    });
+  }
+
+  const shown = percent?.replace(".", ",") ?? "";
+  return (
+    <div className="parts__adjust">
+      <form className="parts__adjust-form" onSubmit={handleSubmit}>
+        <label>
+          Aumento en bloque (%){" "}
+          <input
+            inputMode="decimal"
+            placeholder="10"
+            value={text}
+            onChange={(event) => {
+              setText(event.target.value);
+              setPercent(null);
+            }}
+          />
+        </label>
+        <button type="submit" disabled={adjust.isPending}>
+          Aplicar a toda la lista
+        </button>
+      </form>
+      <p className="muted">
+        Cambia el precio de los materiales activos. Los que están en $0 no se tocan. Para bajar,
+        poné el porcentaje con signo menos.
+      </p>
+      {invalid && (
+        <p className="catalog__error" role="alert">
+          Revisá el porcentaje: un número distinto de cero, mayor que -100 y hasta 1000, con hasta
+          dos decimales.
+        </p>
+      )}
+      {percent !== null && affected === 0 && (
+        <p role="status">No hay materiales activos con precio para cambiar.</p>
+      )}
+      {percent !== null && affected > 0 && (
+        <div className="parts__adjust-confirm" role="group" aria-label="Confirmar aumento">
+          <p>
+            Vas a {Number(percent) > 0 ? "subir" : "bajar"} un {shown.replace("-", "")}% el precio
+            de {affected} {affected === 1 ? "material" : "materiales"}. No se puede deshacer, pero
+            las órdenes ya aprobadas conservan su precio.
+          </p>
+          <button
+            type="button"
+            className="btn--primary"
+            disabled={adjust.isPending}
+            onClick={handleConfirm}
+          >
+            Confirmar
+          </button>{" "}
+          <button type="button" disabled={adjust.isPending} onClick={() => setPercent(null)}>
+            Cancelar
+          </button>
+        </div>
+      )}
+      {adjust.isSuccess && (
+        <p role="status">
+          Listo: se actualizó el precio de {adjust.data}{" "}
+          {adjust.data === 1 ? "material" : "materiales"}.
+        </p>
+      )}
+      {adjust.isError && (
+        <p className="catalog__error" role="alert">
+          No se pudo aplicar el aumento.
+        </p>
+      )}
+    </div>
+  );
+}
+
 function PartRow({ part }: { part: Part }) {
   const update = useUpdatePart(part.id);
   const setPrice = useSetPartPrice(part.id);
   const [price, setPriceText] = useState(part.list_price.replace(".", ","));
   const [invalid, setInvalid] = useState(false);
+  // Si el precio cambia desde afuera (aumento en bloque), el campo muestra el nuevo.
+  const [shownPrice, setShownPrice] = useState(part.list_price);
+  if (shownPrice !== part.list_price) {
+    setShownPrice(part.list_price);
+    setPriceText(part.list_price.replace(".", ","));
+  }
 
   function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

@@ -3,7 +3,14 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, StringConstraints
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+)
 
 from app.api.schemas.catalog import CatalogName, _normalize_name
 from app.api.schemas.work_order import Amount
@@ -29,6 +36,25 @@ class PartPriceUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     list_price: Amount
+
+
+class PriceAdjustment(BaseModel):
+    """Porcentaje que se aplica a toda la lista (E02-11). Negativo, baja."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    percent: Annotated[Decimal, Field(gt=-100, le=1000, max_digits=6, decimal_places=2)]
+
+    @field_validator("percent")
+    @classmethod
+    def _not_zero(cls, value: Decimal) -> Decimal:
+        if value == 0:
+            raise ValueError("el porcentaje no puede ser cero")
+        return value
+
+
+class PriceAdjustmentOut(BaseModel):
+    updated: int
 
 
 class PartAdminOut(BaseModel):

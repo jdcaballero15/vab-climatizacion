@@ -70,3 +70,20 @@ export function useSetPartPrice(partId: string) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: PARTS_KEY }),
   });
 }
+
+/** Porcentaje con punto decimal ("10", "-5.5"). Devuelve cuántos materiales cambiaron (E02-11). */
+export function useAdjustPrices() {
+  const queryClient = useQueryClient();
+  return useMutation<number, Error, string>({
+    mutationFn: async (percent) => {
+      const { data, error } = await api.POST("/admin/parts/price-adjustment", {
+        body: { percent },
+      });
+      if (error || !data) {
+        throw new Error("no se pudo aplicar el aumento");
+      }
+      return data.updated;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: PARTS_KEY }),
+  });
+}
