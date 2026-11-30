@@ -200,6 +200,8 @@ class WorkOrderEventType(StrEnum):
     charges_changed = "charges_changed"
     # Se abrió una orden de reparación a partir de esta (E04-13).
     repair_order_opened = "repair_order_opened"
+    # Administración agregó o sacó una reparación de una visita (E04-16).
+    repairs_changed = "repairs_changed"
 
 
 # Hechos que se registran en la línea de tiempo sin cambiar el estado (criterio 7).
@@ -213,6 +215,7 @@ STATUSLESS_EVENT_TYPES = frozenset(
         WorkOrderEventType.invoice_corrected,
         WorkOrderEventType.charges_changed,
         WorkOrderEventType.repair_order_opened,
+        WorkOrderEventType.repairs_changed,
     }
 )
 

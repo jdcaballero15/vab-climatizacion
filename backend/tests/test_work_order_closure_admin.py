@@ -11,7 +11,7 @@ from sqlalchemy import text
 
 from app.core.security import create_access_token
 from app.core.storage import get_storage
-from app.db.models.catalog import EquipmentType, Failure, Repair, Task, WorkType
+from app.db.models.catalog import EquipmentType, Failure, Repair, RepairPrice, Task, WorkType
 from app.db.models.client import Client, ClientContact, ClientSite
 from app.db.models.crew import Crew, FieldTechnician
 from app.db.models.equipment import Equipment
@@ -63,6 +63,7 @@ TABLES = [
     Task.__table__,
     Failure.__table__,
     Repair.__table__,
+    RepairPrice.__table__,
     MaintenancePlan.__table__,
     WorkOrder.__table__,
     WorkOrderEvent.__table__,

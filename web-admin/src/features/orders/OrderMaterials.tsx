@@ -12,6 +12,7 @@ import {
   useRemoveMaterialLine,
   useUpdateMaterialLine,
 } from "./useOrderMaterials";
+import { useOrderRepairs } from "./useOrderRepairs";
 
 const QUANTITY_HINT = "Revisá la cantidad: mayor que cero, con hasta tres decimales.";
 
@@ -87,10 +88,15 @@ export function OrderMaterials({ orderId, orderNumber, embedded = false }: Order
  */
 export function ApproveOrder({ orderId }: { orderId: string }) {
   const materials = useOrderMaterials(orderId);
+  const repairs = useOrderRepairs(orderId);
   const approve = useApproveOrder(orderId);
   if (!materials.data) {
     return null;
   }
+  // E04-16: lo mismo con las reparaciones.
+  const repairsAtZero = (repairs.data?.lines ?? []).filter(
+    (line) => Number(line.unit_price) === 0,
+  ).length;
   const { approved, approved_at: approvedAt, lines } = materials.data;
   // Los precios arrancan en $0: aprobar con uno así lo deja en $0 para siempre.
   const atZero = lines.filter((line) => line.unit_price !== null && Number(line.unit_price) === 0);
@@ -102,7 +108,8 @@ export function ApproveOrder({ orderId }: { orderId: string }) {
   ) : (
     <div className="order-materials__approve">
       <p className="muted">
-        Al aprobar, cada material queda con el precio de hoy y ya no se puede cambiar.
+        Al aprobar, cada material y cada reparación quedan con el precio de hoy y ya no se pueden
+        cambiar.
       </p>
       {atZero.length > 0 && (
         <p className="order-materials__warning">
@@ -110,10 +117,17 @@ export function ApproveOrder({ orderId }: { orderId: string }) {
           aprobás ahora, queda en $0. Cargá el precio en Materiales y precios antes de aprobar.
         </p>
       )}
+      {repairsAtZero > 0 && (
+        <p className="order-materials__warning">
+          Ojo: {repairsAtZero} {repairsAtZero === 1 ? "reparación" : "reparaciones"} con precio $0:
+          si aprobás ahora, queda en $0. Cargá el precio en Reparaciones antes de aprobar.
+        </p>
+      )}
       <button
         type="button"
         className="btn--primary"
-        disabled={approve.isPending}
+        // Hasta tener las reparaciones no se sabe si alguna queda en $0.
+        disabled={approve.isPending || !repairs.data}
         onClick={() => approve.mutate()}
       >
         Aprobar orden

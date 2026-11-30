@@ -4,7 +4,7 @@ title: "Precio de las reparaciones en la orden"
 epic: E04
 phase: 1
 priority: must
-status: ready
+status: done
 roles: [admin]
 size: M
 areas: [backend, web-admin]
@@ -38,6 +38,8 @@ Validadas con Gonza el 2026-11-30:
 
 - **Opción A:** "Reparaciones" es una línea propia y automática, como materiales. "Mano de obra" queda cargada a mano solo para lo que está fuera de la lista; en una orden normal queda en 0.
 - El precio se congela **al aprobar**, como materiales (regla 4 de CLAUDE.md).
+- **Órdenes ya aprobadas antes de esta historia:** sus reparaciones valen $0, así sus totales no cambian (Gonza, 2026-11-30).
+- **Órdenes terminadas sin aprobar al salir esta historia:** suman las reparaciones; si además tienen mano de obra cargada a mano, la pantalla avisa para revisar que no se cobre dos veces (Gonza, 2026-11-30, opción A).
 - **Administración saca y agrega reparaciones** antes de aprobar, como con materiales. Resuelve, entre otras cosas, la orden devuelta a la escuadrilla (E04-08) que se cierra dos veces con la misma reparación: cuentan todos los cierres y Agus saca la repetida.
 
 Decisiones de implementación (de MendoData, para revisar):
@@ -51,6 +53,14 @@ Decisiones de implementación (de MendoData, para revisar):
 - Hay que actualizar la regla 4 de CLAUDE.md y el ADR 0005 para nombrar también las reparaciones.
 
 - Alta y baja desde la oficina: `POST /admin/orders/{id}/repairs` (con `closure_id` y `repair_id`) y `POST .../repairs/{line}/removal` (borrado lógico). Evento nuevo `repairs_changed`. Al agregar se ofrecen solo reparaciones de la falla de esa visita.
+
+## Notas de implementación
+
+- `app/services/order_repairs.py` y `app/api/order_repairs.py`: `GET /admin/orders/{id}/repairs` (visitas con su falla, líneas con visita y precio, "Otro" aparte, total), `POST .../repairs` (`closure_id`, `repair_id`) y `POST .../repairs/{line}/removal`. Errores 422 `closure_not_in_order`, `repair_not_available`, `repair_repeated`; 409 con los mismos códigos que materiales (`order_already_approved`, `order_not_editable`); 404 `repair_line_not_found`. Evento `repairs_changed` (migración `d6a8c0e2f435`, que amplía el CHECK de eventos).
+- Precio: aprobada, el estampado o 0 si es nulo; sin aprobar, el vigente de la lista o 0. `order_materials.approve` estampa también las reparaciones.
+- `BillingAdminOut.repairs_amount` entra en el total, en el listado y en la suma de cerradas (E04-15); la factura PDF lleva una línea por reparación. `repairs_amount` está en `FORBIDDEN_TECHNICIAN_FIELDS`.
+- web-admin: sección "Reparaciones" en Importes (`OrderRepairs.tsx`), con alta por visita y baja, aviso de doble cobro con mano de obra a mano y aviso de reparaciones en $0 al aprobar. Dirección ve la línea con el total.
+- Regla 4 de CLAUDE.md y ADR 0005 actualizados.
 
 ## Fuera de alcance
 

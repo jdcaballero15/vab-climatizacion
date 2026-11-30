@@ -146,6 +146,7 @@ const TERMINADA: OrderListItem = {
 };
 const IMPORTES = {
   parts_amount: "1500.50",
+  repairs_amount: "800.00",
   labor_amount: "0.00",
   charges_amount: "0.00",
   total: "1500.50",
@@ -784,6 +785,25 @@ describe("OrdersPage", () => {
         if (url.pathname.endsWith("/charges") && request.method === "GET") {
           return json([]);
         }
+        if (url.pathname.endsWith("/admin/orders/o3/repairs")) {
+          return json({
+            approved: false,
+            visits: [],
+            lines: [
+              {
+                id: "rl1",
+                repair_id: "r1",
+                name: "Carga de gas",
+                closure_id: "c1",
+                visit_closed_at: "2026-10-26T18:00:00Z",
+                unit_price: "800.00",
+                added_by_name: "Celular 1",
+              },
+            ],
+            others: [],
+            total: "800.00",
+          });
+        }
         if (url.pathname.endsWith("/admin/orders/o3/materials")) {
           return json({
             approved: true,
@@ -1043,6 +1063,11 @@ describe("OrdersPage", () => {
       // E05-05: los materiales van arriba, en el mismo bloque de importes; no se escriben.
       const importes = screen.getByRole("region", { name: "Importes de la orden N° 3" });
       expect(within(importes).getByRole("heading", { name: "Materiales" })).toBeInTheDocument();
+      // E04-16: las reparaciones van en el mismo bloque, con su total.
+      const reparaciones = await within(importes).findByRole("region", {
+        name: "Reparaciones de la orden N° 3",
+      });
+      expect(within(reparaciones).getByText(/Total reparaciones/)).toHaveTextContent(/800,00/);
       await user.type(within(form).getByLabelText("Mano de obra ($)"), "2000");
       await user.click(within(form).getByRole("button", { name: "Guardar mano de obra" }));
       expect(await within(form).findByText("Mano de obra guardada.")).toBeInTheDocument();

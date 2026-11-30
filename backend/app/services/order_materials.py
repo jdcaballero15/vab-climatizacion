@@ -25,6 +25,7 @@ from app.db.models.work_order import WorkOrder, WorkOrderClosure, WorkOrderEvent
 from app.db.repositories.part import PartRepository
 from app.db.repositories.work_order import WorkOrderRepository
 from app.domain.work_order import OrderStatus, WorkOrderEventType
+from app.services import order_repairs
 from app.services import parts as parts_service
 from app.services.work_orders import WorkOrderNotFoundError, get_work_order
 
@@ -211,6 +212,8 @@ async def approve(
     for line in lines:
         if line.part_id is not None:
             line.unit_price = prices.get(line.part_id, Decimal("0"))
+    # E04-16: las reparaciones se congelan junto con los materiales.
+    await order_repairs.stamp_prices(session, order.id)
     WorkOrderRepository(session).add_event(
         WorkOrderEvent(
             work_order_id=order.id,
@@ -299,6 +302,12 @@ async def _locked_order(session: AsyncSession, order_id: uuid.UUID) -> WorkOrder
     if order is None:
         raise WorkOrderNotFoundError
     return order
+
+
+async def editable_order(session: AsyncSession, order_id: uuid.UUID) -> WorkOrder:
+    """La orden bloqueada, si todavía se corrige: ni aprobada ni cerrada. La usan también
+    las reparaciones (E04-16), con los mismos errores."""
+    return await _editable(session, order_id)
 
 
 async def _editable(session: AsyncSession, order_id: uuid.UUID) -> WorkOrder:
