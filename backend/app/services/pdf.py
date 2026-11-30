@@ -90,7 +90,7 @@ class MonthlyReportData:
 @dataclass(frozen=True)
 class InvoiceLine:
     description: str
-    # Vacíos en mano de obra y otros cargos: solo los materiales llevan cantidad y precio.
+    # Cantidad solo en materiales; precio unitario en materiales y reparaciones.
     quantity: str
     unit_price: str
     amount: str

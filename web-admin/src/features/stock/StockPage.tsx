@@ -330,6 +330,11 @@ function MovementForm({ kind, onDone }: { kind: FormKind; onDone: () => void }) 
   return (
     <form className="clients__form" onSubmit={handleSubmit} aria-label={FORM_TITLES[kind]}>
       <h4>{FORM_TITLES[kind]}</h4>
+      {locations.data?.length === 0 && (
+        <p className="muted">
+          Primero agregá un depósito o una camioneta en Depósitos y camionetas.
+        </p>
+      )}
       <label>
         Repuesto{" "}
         <select value={partId} onChange={(event) => setPartId(event.target.value)}>

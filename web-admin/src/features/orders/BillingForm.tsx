@@ -12,6 +12,9 @@ import {
   useSaveBilling,
 } from "./useOrders";
 
+// Como `_CLOSED` de la API: ya no se corrigen materiales ni reparaciones.
+const CLOSED: OrderListItem["status"][] = ["cancelled", "invoiced", "paid"];
+
 type BillingOrder = Pick<OrderListItem, "id" | "number" | "status">;
 
 /**
@@ -23,6 +26,7 @@ type BillingOrder = Pick<OrderListItem, "id" | "number" | "status">;
 export function BillingForm({ order, readOnly }: { order: BillingOrder; readOnly?: boolean }) {
   const billing = useOrderBilling(order.id);
   const editable = !readOnly && order.status === "done";
+  const locked = CLOSED.includes(order.status);
   if (!billing.data) {
     return billing.isError ? (
       <p role="alert">No se pudieron cargar los importes.</p>
@@ -44,11 +48,12 @@ export function BillingForm({ order, readOnly }: { order: BillingOrder; readOnly
         </>
       ) : (
         <>
-          <OrderMaterials orderId={order.id} orderNumber={order.number} embedded />
+          <OrderMaterials orderId={order.id} orderNumber={order.number} embedded locked={locked} />
           <OrderRepairs
             orderId={order.id}
             orderNumber={order.number}
             laborAmount={billing.data.labor_amount}
+            locked={locked}
           />
         </>
       )}
@@ -63,7 +68,7 @@ export function BillingForm({ order, readOnly }: { order: BillingOrder; readOnly
       <p className="orders__billing-total">
         <span>Total</span> <strong>{formatMoney(billing.data.total)}</strong>
       </p>
-      {!readOnly && <ApproveOrder orderId={order.id} />}
+      {!readOnly && order.status !== "cancelled" && <ApproveOrder orderId={order.id} />}
       <InvoiceAndPayment billing={billing.data} readOnly={readOnly} />
     </section>
   );

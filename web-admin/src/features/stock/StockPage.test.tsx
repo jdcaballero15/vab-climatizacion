@@ -68,11 +68,11 @@ function json(body: unknown, status = 200) {
   });
 }
 
-function mockApi() {
+function mockApi(locations = [DEPOSITO, CAMIONETA]) {
   const fetchMock = vi.fn(async (request: Request) => {
     const url = new URL(request.url);
     if (url.pathname.endsWith("/admin/stock/locations")) {
-      return json([DEPOSITO, CAMIONETA]);
+      return json(locations);
     }
     if (url.pathname.endsWith("/admin/stock")) {
       return json([GAS]);
@@ -167,5 +167,20 @@ describe("StockPage", () => {
       to_location_id: "l2",
       quantity: "1.5",
     });
+  });
+
+  // Sin depósitos ni camionetas el selector queda vacío: se explica qué hacer.
+  it("sin ubicaciones avisa que primero hay que agregar una", async () => {
+    mockApi([]);
+    renderStock();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Registrar ingreso" }));
+    const form = within(screen.getByRole("form", { name: "Registrar ingreso" }));
+
+    expect(
+      await form.findByText(
+        "Primero agregá un depósito o una camioneta en Depósitos y camionetas.",
+      ),
+    ).toBeInTheDocument();
   });
 });
