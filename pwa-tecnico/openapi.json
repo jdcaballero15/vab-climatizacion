@@ -1737,6 +1737,52 @@
         }
       }
     },
+    "/admin/repairs/price-adjustment": {
+      "post": {
+        "tags": [
+          "catálogos"
+        ],
+        "summary": "Adjust Repair Prices",
+        "operationId": "adjust_repair_prices_admin_repairs_price_adjustment_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceAdjustment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceAdjustmentOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/admin/repairs/{repair_id}": {
       "get": {
         "tags": [
@@ -1813,6 +1859,64 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/RepairUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepairAdminOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/repairs/{repair_id}/price": {
+      "put": {
+        "tags": [
+          "catálogos"
+        ],
+        "summary": "Set Repair Price",
+        "operationId": "set_repair_price_admin_repairs__repair_id__price_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "repair_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Repair Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartPriceUpdate"
               }
             }
           }
@@ -1935,6 +2039,52 @@
             }
           }
         }
+      }
+    },
+    "/admin/parts/price-adjustment": {
+      "post": {
+        "tags": [
+          "catálogos"
+        ],
+        "summary": "Adjust Prices",
+        "operationId": "adjust_prices_admin_parts_price_adjustment_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceAdjustment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceAdjustmentOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/admin/parts/{part_id}": {
@@ -9026,24 +9176,16 @@
             ],
             "title": "Failure"
           },
-          "repair": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Repair"
-          },
           "failure_is_other": {
             "type": "boolean",
             "title": "Failure Is Other"
           },
-          "repair_is_other": {
-            "type": "boolean",
-            "title": "Repair Is Other"
+          "repairs": {
+            "items": {
+              "$ref": "#/components/schemas/ClosureRepairAdminOut"
+            },
+            "type": "array",
+            "title": "Repairs"
           },
           "equipment_condition": {
             "anyOf": [
@@ -9132,9 +9274,8 @@
           "technicians",
           "tasks",
           "failure",
-          "repair",
           "failure_is_other",
-          "repair_is_other",
+          "repairs",
           "equipment_condition",
           "not_done_reason",
           "observation",
@@ -9144,7 +9285,7 @@
           "no_signature_text"
         ],
         "title": "ClosureAdminOut",
-        "description": "Lo que cargó la escuadrilla al cerrar, para que administración lo revise (E04-08).\n\nFalla y reparación vienen como texto: el nombre del catálogo o lo escrito en \"Otro\"."
+        "description": "Lo que cargó la escuadrilla al cerrar, para que administración lo revise (E04-08).\n\nFalla y reparaciones vienen como texto: el nombre del catálogo o lo escrito en \"Otro\"."
       },
       "ClosureCheckAdminOut": {
         "properties": {
@@ -9256,6 +9397,15 @@
               }
             ],
             "title": "Failure Other Text"
+          },
+          "repair_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Repair Ids",
+            "default": []
           },
           "repair_id": {
             "anyOf": [
@@ -9478,6 +9628,24 @@
           "url"
         ],
         "title": "ClosurePhotoAdminOut"
+      },
+      "ClosureRepairAdminOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "is_other": {
+            "type": "boolean",
+            "title": "Is Other"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "is_other"
+        ],
+        "title": "ClosureRepairAdminOut"
       },
       "ClosureSignatureAdminOut": {
         "properties": {
@@ -13699,6 +13867,43 @@
         "title": "PlanOpenOrderOut",
         "description": "La última orden generada que todavía no se cerró ni se canceló."
       },
+      "PriceAdjustment": {
+        "properties": {
+          "percent": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000.0,
+                "exclusiveMinimum": -100.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Percent"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "percent"
+        ],
+        "title": "PriceAdjustment",
+        "description": "Porcentaje que se aplica a toda la lista (E02-11). Negativo, baja."
+      },
+      "PriceAdjustmentOut": {
+        "properties": {
+          "updated": {
+            "type": "integer",
+            "title": "Updated"
+          }
+        },
+        "type": "object",
+        "required": [
+          "updated"
+        ],
+        "title": "PriceAdjustmentOut"
+      },
       "PromoteOut": {
         "properties": {
           "updated": {
@@ -13910,6 +14115,15 @@
             "type": "string",
             "format": "uuid",
             "title": "Failure Id"
+          },
+          "list_price": {
+            "type": "string",
+            "title": "List Price"
+          },
+          "price_updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Price Updated At"
           }
         },
         "type": "object",
@@ -13918,7 +14132,9 @@
           "equipment_type_id",
           "name",
           "is_active",
-          "failure_id"
+          "failure_id",
+          "list_price",
+          "price_updated_at"
         ],
         "title": "RepairAdminOut"
       },

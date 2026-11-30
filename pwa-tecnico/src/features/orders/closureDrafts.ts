@@ -56,6 +56,7 @@ export interface StoredClosure {
  */
 function pick(closure: StoredClosure): StoredClosure {
   const { draft, order, problem } = closure;
+  const legacyRepair = (draft as ClosureDraft & { repair?: string }).repair;
   return {
     userId: closure.userId,
     orderId: closure.orderId,
@@ -72,7 +73,8 @@ function pick(closure: StoredClosure): StoredClosure {
       notDoneReason: draft.notDoneReason,
       failure: draft.failure,
       failureOther: draft.failureOther,
-      repair: draft.repair,
+      // Los guardados antes de E05-16 tienen una sola reparación en `repair`.
+      repairs: [...(draft.repairs ?? (legacyRepair ? [legacyRepair] : []))],
       repairOther: draft.repairOther,
       equipmentCondition: draft.equipmentCondition,
       observation: draft.observation,

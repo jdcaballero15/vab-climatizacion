@@ -70,7 +70,7 @@ const SECTION_OF: Record<ClosureField, string> = {
   checklist: "closure-checklist",
   failure_id: "closure-failure",
   failure_other_text: "closure-failure",
-  repair_id: "closure-repair",
+  repair_ids: "closure-repair",
   repair_other_text: "closure-repair",
   equipment_condition: "closure-equipment",
   parts: "closure-materials",
@@ -714,7 +714,7 @@ function ClosureForm({ userId, orderId, summary, options, stored }: ClosureFormP
           className="closure__select"
           value={draft.failure}
           onChange={(event) =>
-            update({ failure: event.target.value, failureOther: "", repair: "", repairOther: "" })
+            update({ failure: event.target.value, failureOther: "", repairs: [], repairOther: "" })
           }
         >
           <option value="">Elegí la falla</option>
@@ -734,26 +734,39 @@ function ClosureForm({ userId, orderId, summary, options, stored }: ClosureFormP
         )}
       </Section>
 
-      <Section id="closure-repair" error={errors.repair_id ?? errors.repair_other_text}>
+      <Section id="closure-repair" error={errors.repair_ids ?? errors.repair_other_text}>
         {title("Reparación", optionalTag(required), "closure-repair-title")}
-        <select
-          aria-labelledby="closure-repair-title"
-          className="closure__select"
-          value={draft.repair}
-          disabled={draft.failure === ""}
-          onChange={(event) => update({ repair: event.target.value, repairOther: "" })}
-        >
-          <option value="">
-            {draft.failure === "" ? "Elegí primero la falla" : "Elegí la reparación"}
-          </option>
-          {repairs.map((repair) => (
-            <option key={repair.id} value={repair.id}>
-              {repair.name}
-            </option>
-          ))}
-          <option value={OTHER}>Otro</option>
-        </select>
-        {draft.repair === OTHER && (
+        {draft.failure === "" ? (
+          <p className="closure__hint">Elegí primero la falla.</p>
+        ) : (
+          <>
+            {/* E05-16: una o varias de la falla elegida. */}
+            <p className="closure__hint">Tildá todas las que hicieron.</p>
+            <div className="closure__choices" role="group" aria-labelledby="closure-repair-title">
+              {repairs.map((repair) => (
+                <Choice
+                  key={repair.id}
+                  pressed={draft.repairs.includes(repair.id)}
+                  onClick={() => update({ repairs: toggle(draft.repairs, repair.id) })}
+                >
+                  {repair.name}
+                </Choice>
+              ))}
+              <Choice
+                pressed={draft.repairs.includes(OTHER)}
+                onClick={() =>
+                  update({
+                    repairs: toggle(draft.repairs, OTHER),
+                    ...(draft.repairs.includes(OTHER) ? { repairOther: "" } : {}),
+                  })
+                }
+              >
+                Otra reparación
+              </Choice>
+            </div>
+          </>
+        )}
+        {draft.repairs.includes(OTHER) && (
           <OtherText
             label="¿Cuál es la reparación?"
             value={draft.repairOther}

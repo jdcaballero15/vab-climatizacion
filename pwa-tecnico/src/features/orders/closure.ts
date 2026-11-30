@@ -41,8 +41,8 @@ export interface ClosureDraft {
   /** "" sin elegir, OTHER o el id de la falla. */
   failure: string;
   failureOther: string;
-  /** "" sin elegir, OTHER o el id de la reparación. */
-  repair: string;
+  /** Reparaciones marcadas de la falla elegida, en orden (E05-16). OTHER marca "Otro". */
+  repairs: string[];
   repairOther: string;
   equipmentCondition: EquipmentCondition | null;
   observation: string;
@@ -64,7 +64,7 @@ export const EMPTY_DRAFT: ClosureDraft = {
   notDoneReason: null,
   failure: "",
   failureOther: "",
-  repair: "",
+  repairs: [],
   repairOther: "",
   equipmentCondition: null,
   observation: "",
@@ -83,7 +83,7 @@ export type ClosureField =
   | "not_done_reason"
   | "failure_id"
   | "failure_other_text"
-  | "repair_id"
+  | "repair_ids"
   | "repair_other_text"
   | "equipment_condition"
   | "checklist"
@@ -160,7 +160,7 @@ export function asksEquipmentCondition(draft: ClosureDraft, options: ClosureOpti
 export function observationRequired(draft: ClosureDraft, options: ClosureOptions): boolean {
   return (
     draft.failure === OTHER ||
-    draft.repair === OTHER ||
+    draft.repairs.includes(OTHER) ||
     (asksEquipmentCondition(draft, options) && draft.equipmentCondition === "working_with_notes") ||
     draft.outcome === "needs_revisit"
   );
@@ -181,14 +181,20 @@ export function repairsFor(draft: ClosureDraft, options: ClosureOptions) {
  * sacó desde entonces vuelve a sin elegir, en lugar de mandarse y volver con un 422.
  */
 export function restoreDraft(saved: ClosureDraft, options: ClosureOptions): ClosureDraft {
+  // Antes de E05-16 el borrador tenía una sola reparación en `repair`.
+  const legacy = (saved as ClosureDraft & { repair?: string }).repair;
+  const savedRepairs = saved.repairs ?? (legacy ? [legacy] : []);
   const ids = (items: { id: string }[]) => new Set(items.map((item) => item.id));
   const technicians = ids(options.technicians);
   const tasks = ids(options.tasks);
   const keeps = (value: string, items: { id: string }[]) =>
     value === "" || value === OTHER || ids(items).has(value);
   const parts = ids(options.parts);
+  const current: ClosureDraft & { repair?: string } = { ...saved };
+  delete current.repair;
   const restored: ClosureDraft = {
-    ...saved,
+    ...current,
+    repairs: savedRepairs,
     technicianIds: saved.technicianIds.filter((id) => technicians.has(id)),
     taskIds: saved.taskIds.filter((id) => tasks.has(id)),
     // Un borrador guardado antes de E05-05 no tiene materiales.
@@ -204,12 +210,15 @@ export function restoreDraft(saved: ClosureDraft, options: ClosureOptions): Clos
     ),
   };
   if (!keeps(restored.failure, options.failures)) {
-    return { ...restored, failure: "", failureOther: "", repair: "", repairOther: "" };
+    return { ...restored, failure: "", failureOther: "", repairs: [], repairOther: "" };
   }
-  if (!keeps(restored.repair, repairsFor(restored, options))) {
-    return { ...restored, repair: "", repairOther: "" };
-  }
-  return restored;
+  const available = ids(repairsFor(restored, options));
+  const repairs = restored.repairs.filter((id) => id === OTHER || available.has(id));
+  return {
+    ...restored,
+    repairs,
+    repairOther: repairs.includes(OTHER) ? restored.repairOther : "",
+  };
 }
 
 /**
@@ -234,10 +243,10 @@ export function missingFields(
   } else if (required && draft.failure === "") {
     errors.failure_id = "Elegí la falla.";
   }
-  if (draft.repair === OTHER && !draft.repairOther.trim()) {
+  if (draft.repairs.includes(OTHER) && !draft.repairOther.trim()) {
     errors.repair_other_text = "Escribí cuál es la reparación.";
-  } else if (required && draft.repair === "") {
-    errors.repair_id = "Elegí la reparación.";
+  } else if (required && draft.repairs.length === 0) {
+    errors.repair_ids = "Elegí al menos una reparación.";
   }
   if (
     draft.outcome !== null &&
@@ -315,8 +324,8 @@ export function toClosurePayload(
     task_ids: draft.taskIds,
     failure_id: pick(draft.failure),
     failure_other_text: draft.failure === OTHER ? text(draft.failureOther) : null,
-    repair_id: pick(draft.repair),
-    repair_other_text: draft.repair === OTHER ? text(draft.repairOther) : null,
+    repair_ids: draft.repairs.filter((id) => id !== OTHER),
+    repair_other_text: draft.repairs.includes(OTHER) ? text(draft.repairOther) : null,
     equipment_condition: outcome === "not_done" ? null : draft.equipmentCondition,
     not_done_reason: outcome === "not_done" ? draft.notDoneReason : null,
     observation: text(draft.observation),

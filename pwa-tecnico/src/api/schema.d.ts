@@ -434,6 +434,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/repairs/price-adjustment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Adjust Repair Prices */
+        post: operations["adjust_repair_prices_admin_repairs_price_adjustment_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/repairs/{repair_id}": {
         parameters: {
             query?: never;
@@ -452,6 +469,23 @@ export interface paths {
         patch: operations["update_repair_admin_repairs__repair_id__patch"];
         trace?: never;
     };
+    "/admin/repairs/{repair_id}/price": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Repair Price */
+        put: operations["set_repair_price_admin_repairs__repair_id__price_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/parts": {
         parameters: {
             query?: never;
@@ -464,6 +498,23 @@ export interface paths {
         put?: never;
         /** Create Part */
         post: operations["create_part_admin_parts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/parts/price-adjustment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Adjust Prices */
+        post: operations["adjust_prices_admin_parts_price_adjustment_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2496,7 +2547,7 @@ export interface components {
          * ClosureAdminOut
          * @description Lo que cargó la escuadrilla al cerrar, para que administración lo revise (E04-08).
          *
-         *     Falla y reparación vienen como texto: el nombre del catálogo o lo escrito en "Otro".
+         *     Falla y reparaciones vienen como texto: el nombre del catálogo o lo escrito en "Otro".
          */
         ClosureAdminOut: {
             outcome: components["schemas"]["ClosureOutcome"];
@@ -2515,12 +2566,10 @@ export interface components {
             tasks: string[];
             /** Failure */
             failure: string | null;
-            /** Repair */
-            repair: string | null;
             /** Failure Is Other */
             failure_is_other: boolean;
-            /** Repair Is Other */
-            repair_is_other: boolean;
+            /** Repairs */
+            repairs: components["schemas"]["ClosureRepairAdminOut"][];
             equipment_condition: components["schemas"]["EquipmentCondition"] | null;
             not_done_reason: components["schemas"]["NotDoneReason"] | null;
             /** Observation */
@@ -2580,6 +2629,11 @@ export interface components {
             failure_id?: string | null;
             /** Failure Other Text */
             failure_other_text?: string | null;
+            /**
+             * Repair Ids
+             * @default []
+             */
+            repair_ids: string[];
             /** Repair Id */
             repair_id?: string | null;
             /** Repair Other Text */
@@ -2644,6 +2698,13 @@ export interface components {
             content_type: string;
             /** Url */
             url: string;
+        };
+        /** ClosureRepairAdminOut */
+        ClosureRepairAdminOut: {
+            /** Name */
+            name: string;
+            /** Is Other */
+            is_other: boolean;
         };
         /** ClosureSignatureAdminOut */
         ClosureSignatureAdminOut: {
@@ -4112,6 +4173,19 @@ export interface components {
              */
             due_on: string;
         };
+        /**
+         * PriceAdjustment
+         * @description Porcentaje que se aplica a toda la lista (E02-11). Negativo, baja.
+         */
+        PriceAdjustment: {
+            /** Percent */
+            percent: number | string;
+        };
+        /** PriceAdjustmentOut */
+        PriceAdjustmentOut: {
+            /** Updated */
+            updated: number;
+        };
         /** PromoteOut */
         PromoteOut: {
             /** Updated */
@@ -4199,6 +4273,13 @@ export interface components {
              * Format: uuid
              */
             failure_id: string;
+            /** List Price */
+            list_price: string;
+            /**
+             * Price Updated At
+             * Format: date-time
+             */
+            price_updated_at: string;
         };
         /** RepairCreate */
         RepairCreate: {
@@ -5850,6 +5931,39 @@ export interface operations {
             };
         };
     };
+    adjust_repair_prices_admin_repairs_price_adjustment_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriceAdjustment"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceAdjustmentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_repair_admin_repairs__repair_id__get: {
         parameters: {
             query?: never;
@@ -5893,6 +6007,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RepairUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepairAdminOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_repair_price_admin_repairs__repair_id__price_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repair_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PartPriceUpdate"];
             };
         };
         responses: {
@@ -5967,6 +6116,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PartAdminOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    adjust_prices_admin_parts_price_adjustment_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriceAdjustment"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceAdjustmentOut"];
                 };
             };
             /** @description Validation Error */
