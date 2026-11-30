@@ -19,8 +19,9 @@ from app.api.schemas.order_repairs import (
     OtherRepairAdminOut,
     RepairLineAdminOut,
     RepairLineCreate,
+    RepairVisitAdminOut,
 )
-from app.db.models.catalog import Repair
+from app.db.models.catalog import Failure, Repair
 from app.db.models.user import User
 from app.db.models.work_order import (
     WorkOrder,
@@ -183,9 +184,26 @@ async def _repairs(session: AsyncSession, order: WorkOrder) -> OrderRepairsAdmin
         )
         if closure.repair_other_text
     ]
+    visits = [
+        RepairVisitAdminOut(
+            closure_id=closure_id,
+            visit_closed_at=closed_at,
+            failure_id=failure_id,
+            failure_name=failure_name,
+        )
+        for closure_id, closed_at, failure_id, failure_name in await session.execute(
+            select(WorkOrderClosure.id, WorkOrderClosure.closed_at, Failure.id, Failure.name)
+            .join(Failure, Failure.id == WorkOrderClosure.failure_id)
+            .where(
+                WorkOrderClosure.work_order_id == order.id,
+                WorkOrderClosure.deleted_at.is_(None),
+            )
+            .order_by(WorkOrderClosure.closed_at)
+        )
+    ]
     total = sum((line.unit_price for line in lines), ZERO)
     return OrderRepairsAdminOut(
-        approved=approved, lines=lines, others=others, total=total.quantize(ZERO)
+        approved=approved, visits=visits, lines=lines, others=others, total=total.quantize(ZERO)
     )
 
 

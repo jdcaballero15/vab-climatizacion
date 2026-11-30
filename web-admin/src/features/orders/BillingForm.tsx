@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 
 import { formatDateTime, formatDay, formatMoney, PAYMENT_METHOD_LABELS, toAmount } from "./labels";
 import { ApproveOrder, OrderMaterials } from "./OrderMaterials";
+import { OrderRepairs } from "./OrderRepairs";
 import type { Billing, Charge, OrderListItem } from "./types";
 import {
   useChangeCharge,
@@ -15,7 +16,7 @@ type BillingOrder = Pick<OrderListItem, "id" | "number" | "status">;
 
 /**
  * Importes de una orden cerrada, de arriba a abajo como una factura: materiales (E05-05),
- * mano de obra a mano, otros cargos (E04-14, E04-11), el total y, al final, aprobar
+ * reparaciones (E04-16), mano de obra a mano, otros cargos (E04-14, E04-11), el total y, al final, aprobar
  * (E04-08). Se editan con la orden Terminada; facturada o cobrada, o para dirección, se
  * ven sin editar.
  */
@@ -33,11 +34,23 @@ export function BillingForm({ order, readOnly }: { order: BillingOrder; readOnly
     <section className="orders__billing" aria-label={`Importes de la orden N° ${order.number}`}>
       <h4>Importes</h4>
       {readOnly ? (
-        <p className="orders__billing-line">
-          <span>Materiales</span> <strong>{formatMoney(billing.data.parts_amount)}</strong>
-        </p>
+        <>
+          <p className="orders__billing-line">
+            <span>Materiales</span> <strong>{formatMoney(billing.data.parts_amount)}</strong>
+          </p>
+          <p className="orders__billing-line">
+            <span>Reparaciones</span> <strong>{formatMoney(billing.data.repairs_amount)}</strong>
+          </p>
+        </>
       ) : (
-        <OrderMaterials orderId={order.id} orderNumber={order.number} embedded />
+        <>
+          <OrderMaterials orderId={order.id} orderNumber={order.number} embedded />
+          <OrderRepairs
+            orderId={order.id}
+            orderNumber={order.number}
+            laborAmount={billing.data.labor_amount}
+          />
+        </>
       )}
       {editable ? (
         <LaborForm order={order} billing={billing.data} />

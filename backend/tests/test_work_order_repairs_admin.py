@@ -186,6 +186,11 @@ async def test_reparaciones_de_todas_las_visitas_con_precio(
     assert body["lines"][0]["added_by_name"] == "Celular 1"
     assert body["total"] == "1800.50"
     assert body["others"] == []
+    # Las visitas con falla, para agregar reparaciones de esa falla desde la oficina.
+    assert [(v["closure_id"], v["failure_name"]) for v in body["visits"]] == [
+        (str(primera.id), "Falla del sistema de gas"),
+        (body["lines"][2]["closure_id"], "Falla eléctrica"),
+    ]
 
 
 # Criterio 4: "Otro" figura aparte, sin precio, y no suma.

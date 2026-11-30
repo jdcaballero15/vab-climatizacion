@@ -27,8 +27,18 @@ class OtherRepairAdminOut(BaseModel):
     text: str
 
 
+class RepairVisitAdminOut(BaseModel):
+    """Una visita con falla: a ella se le pueden agregar reparaciones de esa falla."""
+
+    closure_id: uuid.UUID
+    visit_closed_at: datetime
+    failure_id: uuid.UUID
+    failure_name: str
+
+
 class OrderRepairsAdminOut(BaseModel):
     approved: bool
+    visits: list[RepairVisitAdminOut]
     lines: list[RepairLineAdminOut]
     others: list[OtherRepairAdminOut]
     total: Decimal

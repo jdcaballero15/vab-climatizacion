@@ -69,9 +69,12 @@ interface Call {
   body: unknown;
 }
 
+const SIN_REPARACIONES = { approved: false, visits: [], lines: [], others: [], total: "0.00" };
+
 function stubApi(
   materials: Materials = MATERIALES,
   handler?: (call: Call) => Response | undefined,
+  repairs: unknown = SIN_REPARACIONES,
 ) {
   const calls: Call[] = [];
   vi.stubGlobal(
@@ -91,6 +94,9 @@ function stubApi(
       }
       if (url.pathname.endsWith("/admin/parts")) {
         return json([CAPACITOR]);
+      }
+      if (url.pathname.endsWith("/repairs")) {
+        return json(repairs);
       }
       return json(
         materials,
@@ -287,5 +293,28 @@ describe("OrderMaterials", () => {
     renderMaterials();
 
     expect(await screen.findByText("La escuadrilla no cargó materiales.")).toBeInTheDocument();
+  });
+
+  // E04-16, criterio 5: las reparaciones en $0 también se avisan antes de aprobar.
+  it("avisa antes de aprobar si hay reparaciones con precio $0", async () => {
+    stubApi(MATERIALES, undefined, {
+      ...SIN_REPARACIONES,
+      lines: [
+        {
+          id: "rl1",
+          repair_id: "r1",
+          name: "Carga de gas",
+          closure_id: "c1",
+          visit_closed_at: "2026-10-28T15:00:00Z",
+          unit_price: "0.00",
+          added_by_name: "Celular 1",
+        },
+      ],
+    });
+    renderMaterials();
+
+    expect(
+      await screen.findByText(/1 reparación con precio \$0: si aprobás ahora, queda en \$0/),
+    ).toBeInTheDocument();
   });
 });

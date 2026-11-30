@@ -5289,6 +5289,168 @@
         }
       }
     },
+    "/admin/orders/{order_id}/repairs": {
+      "get": {
+        "tags": [
+          "órdenes"
+        ],
+        "summary": "Get Order Repairs",
+        "operationId": "get_order_repairs_admin_orders__order_id__repairs_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Order Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderRepairsAdminOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "órdenes"
+        ],
+        "summary": "Add Repair Line",
+        "operationId": "add_repair_line_admin_orders__order_id__repairs_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Order Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepairLineCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderRepairsAdminOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/orders/{order_id}/repairs/{line_id}/removal": {
+      "post": {
+        "tags": [
+          "órdenes"
+        ],
+        "summary": "Remove Repair Line",
+        "operationId": "remove_repair_line_admin_orders__order_id__repairs__line_id__removal_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Order Id"
+            }
+          },
+          {
+            "name": "line_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Line Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderRepairsAdminOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/dashboard": {
       "get": {
         "tags": [
@@ -8196,6 +8358,10 @@
             "type": "string",
             "title": "Parts Amount"
           },
+          "repairs_amount": {
+            "type": "string",
+            "title": "Repairs Amount"
+          },
           "labor_amount": {
             "type": "string",
             "title": "Labor Amount"
@@ -8255,6 +8421,7 @@
         "type": "object",
         "required": [
           "parts_amount",
+          "repairs_amount",
           "labor_amount",
           "charges_amount",
           "total",
@@ -13200,6 +13367,48 @@
         ],
         "title": "OrderMaterialsAdminOut"
       },
+      "OrderRepairsAdminOut": {
+        "properties": {
+          "approved": {
+            "type": "boolean",
+            "title": "Approved"
+          },
+          "visits": {
+            "items": {
+              "$ref": "#/components/schemas/RepairVisitAdminOut"
+            },
+            "type": "array",
+            "title": "Visits"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/RepairLineAdminOut"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "others": {
+            "items": {
+              "$ref": "#/components/schemas/OtherRepairAdminOut"
+            },
+            "type": "array",
+            "title": "Others"
+          },
+          "total": {
+            "type": "string",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "approved",
+          "visits",
+          "lines",
+          "others",
+          "total"
+        ],
+        "title": "OrderRepairsAdminOut"
+      },
       "OrderSource": {
         "type": "string",
         "enum": [
@@ -13310,6 +13519,32 @@
           "workshop_stage"
         ],
         "title": "OrderTechnicianOut"
+      },
+      "OtherRepairAdminOut": {
+        "properties": {
+          "closure_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Closure Id"
+          },
+          "visit_closed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Visit Closed At"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "closure_id",
+          "visit_closed_at",
+          "text"
+        ],
+        "title": "OtherRepairAdminOut",
+        "description": "Reparación escrita a mano en \"Otro\": sin precio, no suma (E02-07 la pasa a la lista)."
       },
       "OtherTextOut": {
         "properties": {
@@ -14171,6 +14406,74 @@
         ],
         "title": "RepairCreate"
       },
+      "RepairLineAdminOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "repair_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Repair Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "closure_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Closure Id"
+          },
+          "visit_closed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Visit Closed At"
+          },
+          "unit_price": {
+            "type": "string",
+            "title": "Unit Price"
+          },
+          "added_by_name": {
+            "type": "string",
+            "title": "Added By Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "repair_id",
+          "name",
+          "closure_id",
+          "visit_closed_at",
+          "unit_price",
+          "added_by_name"
+        ],
+        "title": "RepairLineAdminOut"
+      },
+      "RepairLineCreate": {
+        "properties": {
+          "closure_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Closure Id"
+          },
+          "repair_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Repair Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "closure_id",
+          "repair_id"
+        ],
+        "title": "RepairLineCreate"
+      },
       "RepairUpdate": {
         "properties": {
           "name": {
@@ -14200,6 +14503,38 @@
         },
         "type": "object",
         "title": "RepairUpdate"
+      },
+      "RepairVisitAdminOut": {
+        "properties": {
+          "closure_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Closure Id"
+          },
+          "visit_closed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Visit Closed At"
+          },
+          "failure_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Failure Id"
+          },
+          "failure_name": {
+            "type": "string",
+            "title": "Failure Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "closure_id",
+          "visit_closed_at",
+          "failure_id",
+          "failure_name"
+        ],
+        "title": "RepairVisitAdminOut",
+        "description": "Una visita con falla: a ella se le pueden agregar reparaciones de esa falla."
       },
       "ReturnToCrewCreate": {
         "properties": {
