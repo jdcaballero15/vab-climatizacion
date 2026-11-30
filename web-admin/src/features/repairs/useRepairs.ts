@@ -64,3 +64,38 @@ export function useUpdateRepair(repairId: string) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: REPAIRS_KEY }),
   });
 }
+
+/** Precio de venta con punto decimal, como lo espera la API ("1800.5") (E02-12). */
+export function useSetRepairPrice(repairId: string) {
+  const queryClient = useQueryClient();
+  return useMutation<Repair, Error, string>({
+    mutationFn: async (listPrice) => {
+      const { data, error } = await api.PUT("/admin/repairs/{repair_id}/price", {
+        params: { path: { repair_id: repairId } },
+        body: { list_price: listPrice },
+      });
+      if (error || !data) {
+        throw new Error("no se pudo guardar el precio");
+      }
+      return data;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: REPAIRS_KEY }),
+  });
+}
+
+/** Porcentaje con punto decimal ("10", "-5.5"). Devuelve cuántas reparaciones cambiaron. */
+export function useAdjustRepairPrices() {
+  const queryClient = useQueryClient();
+  return useMutation<number, Error, string>({
+    mutationFn: async (percent) => {
+      const { data, error } = await api.POST("/admin/repairs/price-adjustment", {
+        body: { percent },
+      });
+      if (error || !data) {
+        throw new Error("no se pudo aplicar el aumento");
+      }
+      return data.updated;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: REPAIRS_KEY }),
+  });
+}

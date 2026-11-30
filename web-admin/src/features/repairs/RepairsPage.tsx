@@ -1,8 +1,17 @@
 import { useState } from "react";
 
 import { EquipmentScopedCatalogView } from "../catalogs/EquipmentScopedCatalogView";
+import { PriceAdjustmentForm } from "../catalogs/PriceAdjustmentForm";
+import { PriceField } from "../catalogs/PriceField";
 import { useFailures } from "../failures/useFailures";
-import { useCreateRepair, useRepairs, useUpdateRepair } from "./useRepairs";
+import type { Repair } from "./types";
+import {
+  useAdjustRepairPrices,
+  useCreateRepair,
+  useRepairs,
+  useSetRepairPrice,
+  useUpdateRepair,
+} from "./useRepairs";
 
 const TEXTS = {
   title: "Reparaciones",
@@ -30,6 +39,9 @@ export function RepairsPage() {
       : failures.data;
   const failureNames = new Map(failures.data?.map((failure) => [failure.id, failure.name]));
   const repairs = useRepairs(equipmentTypeId, failureId, showInactive);
+  // El aumento en bloque es para toda la lista: cuenta sin filtros de tipo ni de falla.
+  const allRepairs = useRepairs(null, null, false);
+  const adjustPrices = useAdjustRepairPrices();
   // Una falla desactivada no ofrece reparaciones: la lista vacía no significa que no haya.
   const selectedFailureInactive =
     failures.data?.find((failure) => failure.id === failureId)?.is_active === false;
@@ -87,11 +99,38 @@ export function RepairsPage() {
             }
       }
       useUpdate={useUpdateRepair}
+      toolbar={
+        allRepairs.data && (
+          <PriceAdjustmentForm
+            items={allRepairs.data}
+            adjust={adjustPrices}
+            noun={{
+              one: "reparación",
+              many: "reparaciones",
+              article: "las",
+              activeMany: "reparaciones activas",
+            }}
+          />
+        )
+      }
+      details={(repair) => <RepairPrice repair={repair} />}
       badges={(repair) =>
         failureId === null && (
           <span className="catalog__badge">{failureNames.get(repair.failure_id)}</span>
         )
       }
+    />
+  );
+}
+
+function RepairPrice({ repair }: { repair: Repair }) {
+  const setPrice = useSetRepairPrice(repair.id);
+  return (
+    <PriceField
+      name={repair.name}
+      listPrice={repair.list_price}
+      updatedAt={repair.price_updated_at}
+      setPrice={setPrice}
     />
   );
 }

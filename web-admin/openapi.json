@@ -1737,6 +1737,52 @@
         }
       }
     },
+    "/admin/repairs/price-adjustment": {
+      "post": {
+        "tags": [
+          "catálogos"
+        ],
+        "summary": "Adjust Repair Prices",
+        "operationId": "adjust_repair_prices_admin_repairs_price_adjustment_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceAdjustment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceAdjustmentOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/admin/repairs/{repair_id}": {
       "get": {
         "tags": [
@@ -1813,6 +1859,64 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/RepairUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepairAdminOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/repairs/{repair_id}/price": {
+      "put": {
+        "tags": [
+          "catálogos"
+        ],
+        "summary": "Set Repair Price",
+        "operationId": "set_repair_price_admin_repairs__repair_id__price_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "repair_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Repair Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartPriceUpdate"
               }
             }
           }
@@ -13993,6 +14097,15 @@
             "type": "string",
             "format": "uuid",
             "title": "Failure Id"
+          },
+          "list_price": {
+            "type": "string",
+            "title": "List Price"
+          },
+          "price_updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Price Updated At"
           }
         },
         "type": "object",
@@ -14001,7 +14114,9 @@
           "equipment_type_id",
           "name",
           "is_active",
-          "failure_id"
+          "failure_id",
+          "list_price",
+          "price_updated_at"
         ],
         "title": "RepairAdminOut"
       },
