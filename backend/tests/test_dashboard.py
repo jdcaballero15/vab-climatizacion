@@ -10,12 +10,13 @@ from httpx import ASGITransport, AsyncClient, Response
 from sqlalchemy import select, update
 
 from app.core.dates import business_today
-from app.db.models.catalog import Failure
+from app.db.models.catalog import Failure, Repair
 from app.db.models.part import Part, PartPrice, PartUsage
 from app.db.models.user import UserRole
 from app.db.models.work_order import (
     WorkOrder,
     WorkOrderClosure,
+    WorkOrderClosureRepair,
     WorkOrderClosureTechnician,
     WorkOrderEvent,
 )
@@ -101,6 +102,37 @@ async def test_tecnicos_y_fallas(mundo: Mundo) -> None:
     assert [(t["label"], t["count"]) for t in body["by_technician"]] == [("Ana Ficticia", 1)]
     assert [(c["label"], c["count"]) for c in body["in_progress_by_crew"]] == [("Escuadrilla 1", 1)]
     assert [(f["label"], f["count"]) for f in body["top_failures"]] == [("No enfría", 1)]
+
+
+# E05-16: cada reparación de un cierre cuenta en el ranking de reparaciones.
+async def test_ranking_cuenta_cada_reparacion_del_cierre(mundo: Mundo) -> None:
+    m = mundo
+    no_enfria = Failure(name="No enfría")
+    await _seed([no_enfria])
+    carga = Repair(name="Carga de gas", failure_id=no_enfria.id)
+    soldar = Repair(name="Soldar virola", failure_id=no_enfria.id)
+    await _seed([carga, soldar])
+    for reparaciones in ([carga, soldar], [carga]):
+        orden = await _terminada(m, falla=no_enfria)
+        async with SessionLocal() as session:
+            closure = await session.scalar(
+                select(WorkOrderClosure.id).where(WorkOrderClosure.work_order_id == orden.id)
+            )
+        await _seed(
+            [
+                WorkOrderClosureRepair(
+                    closure_id=closure, repair_id=r.id, position=i, created_by=m.celular.id
+                )
+                for i, r in enumerate(reparaciones)
+            ]
+        )
+
+    body = (await _get(m.admin)).json()
+
+    assert [(r["label"], r["count"]) for r in body["top_repairs"]] == [
+        ("Carga de gas", 2),
+        ("Soldar virola", 1),
+    ]
 
 
 # E10-05: terminadas sin facturar, la más vieja primero, con días.

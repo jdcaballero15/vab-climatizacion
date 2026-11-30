@@ -330,8 +330,7 @@ Table work_order_closure {
   outcome closure_outcome [not null]
   failure_id uuid [ref: > failure.id]
   failure_other_text varchar
-  repair_id uuid [ref: > repair.id]
-  repair_other_text varchar
+  repair_other_text varchar [note: '"Otro". Las reparaciones de la lista van en work_order_closure_repair (E05-16)']
   equipment_condition equipment_condition [note: 'Nulo si no se pudo hacer']
   not_done_reason not_done_reason [note: 'Solo con outcome not_done']
   observation text
@@ -339,6 +338,15 @@ Table work_order_closure {
   no_signature_text varchar [note: 'Solo y obligatorio con no_signature_reason other']
   workshop_stage workshop_stage [note: 'La etapa de taller que cerró (E06); nula en el lugar']
   idempotency_key uuid [unique, not null, note: 'Generada en el celular. Evita duplicados al sincronizar']
+}
+
+Table work_order_closure_repair {
+  id uuid [pk]
+  closure_id uuid [ref: > work_order_closure.id, not null, note: 'Una falla por cierre, varias reparaciones de esa falla (E05-16)']
+  repair_id uuid [ref: > repair.id, not null, note: 'Única por cierre entre las no borradas']
+  position int [not null, note: 'Orden en que se eligieron']
+  unit_price numeric(14,2) [note: 'ADMIN. Nulo hasta aprobar la orden (E04-16)']
+  created_by uuid [ref: > app_user.id, not null]
 }
 
 Table work_order_cancellation {

@@ -28,6 +28,7 @@ const LUIS = "a0000000-0000-4000-8000-000000000002";
 const TASK = "b0000000-0000-4000-8000-000000000001";
 const FAILURE = "c0000000-0000-4000-8000-000000000001";
 const REPAIR = "d0000000-0000-4000-8000-000000000001";
+const CAPACITOR = "d0000000-0000-4000-8000-000000000002";
 const GAS = "e0000000-0000-4000-8000-000000000001";
 
 function options(overrides: Partial<Options> = {}): Options {
@@ -39,7 +40,14 @@ function options(overrides: Partial<Options> = {}): Options {
     tasks: [{ id: TASK, name: "Limpiar filtros" }],
     requires_failure_repair: true,
     failures: [
-      { id: FAILURE, name: "No enfría", repairs: [{ id: REPAIR, name: "Carga de gas" }] },
+      {
+        id: FAILURE,
+        name: "No enfría",
+        repairs: [
+          { id: REPAIR, name: "Carga de gas" },
+          { id: CAPACITOR, name: "Cambio de capacitor" },
+        ],
+      },
       { id: "c0000000-0000-4000-8000-000000000002", name: "Pierde agua", repairs: [] },
     ],
     parts: [
@@ -145,7 +153,7 @@ function saved(overrides: Partial<StoredClosure> = {}): StoredClosure {
       taskIds: [TASK],
       outcome: "done",
       failure: FAILURE,
-      repair: REPAIR,
+      repairs: [REPAIR],
       equipmentCondition: "working",
       observation: "Filtro sucio",
       noSignatureReason: "refused",
@@ -188,7 +196,7 @@ async function fillResolved() {
   await click("Limpiar filtros");
   await click("Resuelta");
   await user.selectOptions(screen.getByRole("combobox", { name: /Falla/ }), "No enfría");
-  await user.selectOptions(screen.getByRole("combobox", { name: /Reparación/ }), "Carga de gas");
+  await click("Carga de gas");
   await click("Funcionando bien");
   await click("No quiso firmar");
 }
@@ -238,31 +246,56 @@ describe("ClosurePage", () => {
         .getAllByRole("option")
         .map((o) => o.textContent),
     ).toEqual(["Elegí la falla", "No enfría", "Pierde agua", "Otro"]);
-    expect(screen.getByRole("combobox", { name: /Reparación/ })).toBeDisabled();
+    expect(screen.getByText("Elegí primero la falla.")).toBeInTheDocument();
   });
 
-  it("la reparación lista solo las de la falla elegida", async () => {
+  // E05-16, criterios 1 y 5.
+  it("las reparaciones son solo las de la falla elegida y se marcan varias", async () => {
     stubApi();
     renderClosure();
 
     const failure = await screen.findByRole("combobox", { name: /Falla/ });
-    const repair = screen.getByRole("combobox", { name: /Reparación/ });
     await user.selectOptions(failure, "No enfría");
+    const repairs = () => within(screen.getByRole("group", { name: /^Reparación/ }));
     expect(
-      within(repair)
-        .getAllByRole("option")
-        .map((o) => o.textContent),
-    ).toEqual(["Elegí la reparación", "Carga de gas", "Otro"]);
-    await user.selectOptions(repair, "Carga de gas");
+      repairs()
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Carga de gas", "Cambio de capacitor", "Otra reparación"]);
+    await click("Carga de gas");
+    await click("Cambio de capacitor");
+    expect(repairs().getByRole("button", { name: "Carga de gas" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(repairs().getByRole("button", { name: "Cambio de capacitor" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
 
-    // Cambiar la falla borra la reparación elegida.
+    // Cambiar la falla desmarca las reparaciones elegidas.
     await user.selectOptions(failure, "Pierde agua");
-    expect(repair).toHaveValue("");
     expect(
-      within(repair)
-        .getAllByRole("option")
-        .map((o) => o.textContent),
-    ).toEqual(["Elegí la reparación", "Otro"]);
+      repairs()
+        .getAllByRole("button")
+        .map((b) => [b.textContent, b.getAttribute("aria-pressed")]),
+    ).toEqual([["Otra reparación", "false"]]);
+  });
+
+  it("manda las reparaciones marcadas en orden", async () => {
+    const sent = stubApi();
+    renderClosure();
+    await user.click(await screen.findByRole("button", { name: "Ana Ficticia" }));
+    await click("Resuelta");
+    await user.selectOptions(screen.getByRole("combobox", { name: /Falla/ }), "No enfría");
+    await click("Cambio de capacitor");
+    await click("Carga de gas");
+    await click("Funcionando bien");
+    await click("No quiso firmar");
+    await click("Finalizar orden");
+
+    await screen.findByRole("heading", { name: /Lista/ });
+    expect(sent[0]).toMatchObject({ repair_ids: [CAPACITOR, REPAIR], repair_other_text: null });
   });
 
   // E05-04, criterio 8: se marca qué falta y no se envía.
@@ -282,7 +315,7 @@ describe("ClosurePage", () => {
     await click("Ana Ficticia");
     await click("Resuelta");
     expect(screen.getByRole("alert")).toHaveTextContent("Elegí la falla.");
-    expect(screen.getByRole("alert")).toHaveTextContent("Elegí la reparación.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Elegí al menos una reparación.");
     expect(screen.getByRole("alert")).toHaveTextContent("Elegí cómo quedó el equipo.");
     expect(screen.getAllByText("(obligatoria)")).toHaveLength(2);
   });
@@ -298,7 +331,7 @@ describe("ClosurePage", () => {
     await click("Finalizar orden");
 
     expect(await screen.findByRole("heading", { name: /Lista/ })).toBeInTheDocument();
-    expect(sent[0]).toMatchObject({ outcome: "done", failure_id: null, repair_id: null });
+    expect(sent[0]).toMatchObject({ outcome: "done", failure_id: null, repair_ids: [] });
   });
 
   // E05-04, criterios 2 a 4 y 7; E05-08, criterio 2.
@@ -321,7 +354,7 @@ describe("ClosurePage", () => {
       task_ids: [TASK],
       failure_id: FAILURE,
       failure_other_text: null,
-      repair_id: REPAIR,
+      repair_ids: [REPAIR],
       repair_other_text: null,
       equipment_condition: "working",
       not_done_reason: null,
@@ -342,7 +375,7 @@ describe("ClosurePage", () => {
     await user.click(await screen.findByRole("button", { name: "Ana Ficticia" }));
     await click("Resuelta");
     await user.selectOptions(screen.getByRole("combobox", { name: /Falla/ }), "Otro");
-    await user.selectOptions(screen.getByRole("combobox", { name: /Reparación/ }), "Otro");
+    await click("Otra reparación");
     await click("Funcionando bien");
     await click("No quiso firmar");
     await click("Finalizar orden");
@@ -361,7 +394,7 @@ describe("ClosurePage", () => {
     expect(sent[0]).toMatchObject({
       failure_id: null,
       failure_other_text: "Ruido",
-      repair_id: null,
+      repair_ids: [],
       repair_other_text: "Ajuste",
       observation: "Ruido en el motor",
     });
@@ -782,7 +815,10 @@ describe("ClosurePage", () => {
       "true",
     );
     expect(screen.getByRole("textbox", { name: /Observación/ })).toHaveValue("Filtro sucio");
-    expect(screen.getByRole("combobox", { name: /Reparación/ })).toHaveValue(REPAIR);
+    expect(screen.getByRole("button", { name: "Carga de gas" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     expect(screen.getAllByRole("img", { name: /Foto \d/ })).toHaveLength(1);
 
     await click("Finalizar orden");
@@ -1224,10 +1260,7 @@ describe("ClosurePage materiales", () => {
 
       await user.type(screen.getByLabelText("¿Qué encontraron?"), "Bandeja tapada");
       await user.selectOptions(screen.getByRole("combobox", { name: /Falla/ }), "No enfría");
-      await user.selectOptions(
-        screen.getByRole("combobox", { name: /Reparación/ }),
-        "Carga de gas",
-      );
+      await click("Carga de gas");
       await click("Finalizar orden");
 
       await screen.findByRole("heading", { name: /Lista: Orden N° 3 cerrada/ });

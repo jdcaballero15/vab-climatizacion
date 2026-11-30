@@ -4,7 +4,7 @@ title: "Varias reparaciones por visita"
 epic: E05
 phase: 1
 priority: must
-status: ready
+status: done
 roles: [technician, admin]
 size: L
 areas: [backend, pwa, web-admin]
@@ -47,6 +47,15 @@ Decisiones de implementación (de MendoData, para revisar):
 - Tabla hija `work_order_closure_repair` (`closure_id`, `repair_id`, `unit_price` nulo hasta aprobar, borrado lógico). Migración que copia cada `repair_id` existente a la tabla nueva; `repair_other_text` queda en el cierre. Downgrade reversible: vuelve a `repair_id` la primera.
 - `ClosureCreate.repair_ids: list[uuid]` reemplaza a `repair_id`. La app vieja en caché que todavía manda `repair_id` se acepta mientras dure la transición.
 - Promover un "Otro" a la lista (E02-07) agrega la reparación a la tabla hija.
+
+## Notas de implementación
+
+- Tabla `work_order_closure_repair` (`closure_id`, `repair_id`, `position`, `unit_price` nulo, `created_by`, borrado lógico; único por cierre y reparación entre las no borradas). Migración `c5f7a9b1d324`: copia la reparación de cada cierre (con quien cerró y la hora del cierre) y quita `work_order_closure.repair_id`; el downgrade vuelve a poner la primera.
+- `ClosureCreate.repair_ids`; `repair_id` se sigue aceptando solo (app en caché) y con `repair_ids` da 422 `repair_ambiguous`. Errores nuevos o movidos al campo `repair_ids`: `repair_repeated`, `repair_not_available`, `repair_without_failure`, `repair_required` ("Elegí al menos una reparación."). La lista y "Otro" ahora van juntos.
+- `ClosureAdminOut.repairs: [{name, is_other}]` reemplaza a `repair` y `repair_is_other`: las de la lista en orden y "Otro" al final.
+- PDF de devolución ("Reparación"/"Reparaciones"), informe mensual y ficha del equipo unen los nombres con ", " (`repairs_text` en `app/domain/work_order.py`). El ranking del tablero cuenta cada reparación. Pasar un "Otro" a la lista (E02-07) la agrega al final de las del cierre si no estaba.
+- pwa-tecnico: las reparaciones son botones que se tildan (como las tareas) más "Otra reparación". Los borradores guardados con `repair` se convierten al recuperarlos.
+- web-admin: el detalle del cierre muestra una fila con todas y la marca "Otro" junto a la escrita a mano.
 
 ## Fuera de alcance
 

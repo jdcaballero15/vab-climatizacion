@@ -1,3 +1,5 @@
+import { Fragment, type ReactNode } from "react";
+
 import {
   EQUIPMENT_CONDITION_LABELS,
   formatDate,
@@ -22,14 +24,32 @@ export function ClosureDetail({ order }: { order: Pick<OrderListItem, "id" | "nu
   }
   const data = closure.data;
   // E04-08, criterio 5: lo escrito a mano en "Otro" se destaca para que no pase inadvertido.
-  const rows: [string, string | null, boolean?][] = [
+  // E05-16: varias reparaciones en una fila; la de "Otro" lleva la marca delante.
+  const repairs: ReactNode =
+    data.repairs.length > 0
+      ? data.repairs.map((repair, index) => (
+          <Fragment key={`${repair.is_other}-${repair.name}`}>
+            {index > 0 && ", "}
+            {withOtherBadge(repair.name, repair.is_other)}
+          </Fragment>
+        ))
+      : null;
+  const rows: [string, ReactNode, boolean?][] = [
     ["Resultado", OUTCOME_LABELS[data.outcome]],
     ["Escuadrilla", data.crew_name],
     ["Cerrada el", `${formatDate(data.closed_at)} por ${data.closed_by_name}`],
     ["Fueron", data.technicians.join(", ") || null],
     ["Tareas", data.tasks.join(", ") || null],
-    ["Falla", data.failure, data.failure_is_other],
-    ["Reparación", data.repair, data.repair_is_other],
+    [
+      "Falla",
+      data.failure && withOtherBadge(data.failure, data.failure_is_other),
+      data.failure_is_other,
+    ],
+    [
+      data.repairs.length > 1 ? "Reparaciones" : "Reparación",
+      repairs,
+      data.repairs.some((repair) => repair.is_other),
+    ],
     [
       "Estado del equipo",
       data.equipment_condition && EQUIPMENT_CONDITION_LABELS[data.equipment_condition],
@@ -41,14 +61,12 @@ export function ClosureDetail({ order }: { order: Pick<OrderListItem, "id" | "nu
   return (
     <dl className="orders__closure" aria-label={label}>
       {rows
-        .filter((row): row is [string, string, boolean?] => Boolean(row[1]))
+        .filter((row): row is [string, ReactNode, boolean?] => Boolean(row[1]))
         .map(([term, value, other]) =>
           other ? (
             <div key={term} className="orders__closure-other">
               <dt>{term}</dt>
-              <dd>
-                <span className="badge badge--other">Otro</span> {value}
-              </dd>
+              <dd>{value}</dd>
             </div>
           ) : (
             <div key={term}>
@@ -135,5 +153,16 @@ function SignatureRow({ closure }: { closure: Closure }) {
       <dt>Sin firma</dt>
       <dd>{reason === "other" && text ? text : NO_SIGNATURE_REASON_LABELS[reason]}</dd>
     </div>
+  );
+}
+
+/** Lo escrito a mano en "Otro", con la marca delante (E04-08, criterio 5). */
+function withOtherBadge(text: string, isOther: boolean): ReactNode {
+  return isOther ? (
+    <>
+      <span className="badge badge--other">Otro</span> {text}
+    </>
+  ) : (
+    text
   );
 }

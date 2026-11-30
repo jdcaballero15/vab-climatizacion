@@ -27,7 +27,12 @@ from app.db.models.part import Part, PartUsage
 from app.db.models.signature import Signature
 from app.db.models.stored_file import StoredFile
 from app.db.models.user import User, UserRole
-from app.db.models.work_order import WorkOrder, WorkOrderClosure, WorkOrderEvent
+from app.db.models.work_order import (
+    WorkOrder,
+    WorkOrderClosure,
+    WorkOrderClosureRepair,
+    WorkOrderEvent,
+)
 from app.db.session import SessionLocal, engine
 from app.domain.work_order import (
     ClosureOutcome,
@@ -39,7 +44,7 @@ from app.domain.work_order import (
     WorkshopStage,
 )
 from app.main import app
-from app.services import pdf
+from app.services import documents, pdf
 from tests import test_work_order_closure_admin as cierre
 from tests.factories import make_user
 from tests.test_work_order_closure_admin import ORDERS_URL, TABLES, Mundo, _auth, _orden, _seed
@@ -175,6 +180,44 @@ async def test_sin_etapa_cerrada_no_hay_comprobante(
     assert response.json()["detail"]["code"] == "stage_not_done"
 
 
+# E05-16: el comprobante de devolución lista todas las reparaciones del galpón.
+async def test_devolucion_con_varias_reparaciones(mundo: Mundo, storage: FakeStorage) -> None:
+    m = mundo
+    orden = await _etapa_cerrada(m, storage, WorkshopStage.delivery)
+    falla = Failure(name="No enfría")
+    await _seed([falla])
+    carga = Repair(name="Carga de gas", failure_id=falla.id)
+    soldar = Repair(name="Soldar virola", failure_id=falla.id)
+    await _seed([carga, soldar])
+    galpon = WorkOrderClosure(
+        work_order_id=orden.id,
+        closed_by=m.celular.id,
+        closed_at=datetime(2026, 11, 4, 15, 30, tzinfo=UTC),
+        idempotency_key=uuid.uuid4(),
+        outcome=ClosureOutcome.done,
+        workshop_stage=WorkshopStage.workshop,
+        failure_id=falla.id,
+    )
+    await _seed([galpon])
+    await _seed(
+        [
+            WorkOrderClosureRepair(
+                closure_id=galpon.id, repair_id=soldar.id, position=0, created_by=m.celular.id
+            ),
+            WorkOrderClosureRepair(
+                closure_id=galpon.id, repair_id=carga.id, position=1, created_by=m.celular.id
+            ),
+        ]
+    )
+
+    async with SessionLocal() as session:
+        guardada = await session.get(WorkOrder, orden.id)
+        assert guardada is not None
+        lineas = await documents._work_lines(session, guardada)
+
+    assert "Reparaciones: Soldar virola, Carga de gas" in lineas
+
+
 # E09-02: la devolución suma el trabajo del galpón y los materiales, sin precios.
 async def test_comprobante_de_devolucion(mundo: Mundo, storage: FakeStorage) -> None:
     m = mundo
@@ -296,8 +339,16 @@ def test_encabezado_con_un_solo_dato(cuit: str, domicilio: str, linea: str) -> N
 
 # E09-04: el informe del mes lista los trabajos terminados del cliente; mismo período, mismo
 # archivo; sin trabajos, no hay informe.
-async def test_informe_mensual(mundo: Mundo) -> None:
+async def test_informe_mensual(mundo: Mundo, monkeypatch: pytest.MonkeyPatch) -> None:
     m = mundo
+    informes: list[pdf.MonthlyReportData] = []
+    original = pdf.build_monthly_report
+
+    def capturar(data: pdf.MonthlyReportData, *args: Any, **kwargs: Any) -> bytes:
+        informes.append(data)
+        return original(data, *args, **kwargs)
+
+    monkeypatch.setattr(pdf, "build_monthly_report", capturar)
     orden = await _orden(m, OrderStatus.done)
     falla = Failure(name="No enfría")
     await _seed([falla])
@@ -319,7 +370,21 @@ async def test_informe_mensual(mundo: Mundo) -> None:
                 idempotency_key=uuid.uuid4(),
                 outcome=ClosureOutcome.done,
                 failure_id=falla.id,
-                repair_id=reparacion.id,
+                repair_other_text="Ajuste de paletas",
+            ),
+        ]
+    )
+    async with SessionLocal() as session:
+        closure_id = await session.scalar(select(WorkOrderClosure.id))
+    otra = Repair(name="Soldar virola", failure_id=falla.id)
+    await _seed([otra])
+    await _seed(
+        [
+            WorkOrderClosureRepair(
+                closure_id=closure_id, repair_id=otra.id, position=1, created_by=m.celular.id
+            ),
+            WorkOrderClosureRepair(
+                closure_id=closure_id, repair_id=reparacion.id, created_by=m.celular.id
             ),
         ]
     )
@@ -332,6 +397,8 @@ async def test_informe_mensual(mundo: Mundo) -> None:
 
     assert octubre.status_code == 200
     assert octubre.headers["content-type"] == "application/pdf"
+    # E05-16: todas las reparaciones del cierre, y "Otro" al final.
+    assert informes[0].lines[0].repair == "Carga de gas, Soldar virola, Ajuste de paletas"
     assert octubre.content == otra_vez.content
     assert noviembre.status_code == 409
     assert noviembre.json()["detail"]["code"] == "empty_report"

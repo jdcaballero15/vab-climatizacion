@@ -18,6 +18,7 @@ from app.db.models.work_order import (
     WorkOrder,
     WorkOrderAssignment,
     WorkOrderClosure,
+    WorkOrderClosureRepair,
     WorkOrderEvent,
 )
 from app.db.session import SessionLocal, engine
@@ -43,6 +44,7 @@ TABLES = [
     WorkOrderEvent.__table__,
     WorkOrderAssignment.__table__,
     WorkOrderClosure.__table__,
+    WorkOrderClosureRepair.__table__,
 ]
 URL = "/tech/orders/done"
 AHORA = datetime.now(UTC)

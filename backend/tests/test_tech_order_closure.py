@@ -28,6 +28,7 @@ from app.db.models.work_order import (
     WorkOrderCancellation,
     WorkOrderClosure,
     WorkOrderClosurePhoto,
+    WorkOrderClosureRepair,
     WorkOrderClosureTask,
     WorkOrderClosureTechnician,
     WorkOrderEvent,
@@ -57,6 +58,7 @@ TABLES = [
     WorkOrderEvent.__table__,
     WorkOrderAssignment.__table__,
     WorkOrderClosure.__table__,
+    WorkOrderClosureRepair.__table__,
     WorkOrderClosureTechnician.__table__,
     WorkOrderClosureTask.__table__,
     WorkOrderCancellation.__table__,
@@ -407,7 +409,8 @@ async def test_cerrar_resuelta_pasa_a_terminada_y_guarda_el_cierre(mundo: Mundo)
         assert str(cierre.id) == body["id"]
         assert cierre.closed_by == m.celular.id
         assert cierre.failure_id == m.no_enfria.id
-        assert cierre.repair_id == m.carga_de_gas.id
+        reparaciones = (await session.scalars(select(WorkOrderClosureRepair.repair_id))).all()
+        assert reparaciones == [m.carga_de_gas.id]
         assert cierre.equipment_condition == "working"
         assert str(cierre.idempotency_key) == payload["idempotency_key"]
         tecnicos = set(
@@ -650,7 +653,7 @@ VALIDACIONES: list[tuple[str, Callable[[Mundo], dict[str, Any]], str, str]] = [
         "failure_required",
         "failure_id",
     ),
-    ("sin-reparacion", lambda m: _sin(m, "repair_id"), "repair_required", "repair_id"),
+    ("sin-reparacion", lambda m: _sin(m, "repair_id"), "repair_required", "repair_ids"),
     (
         "falla-de-otro-tipo",
         lambda m: _resuelta(m, failure_id=str(m.burlete.id), repair_id=None),
@@ -673,19 +676,19 @@ VALIDACIONES: list[tuple[str, Callable[[Mundo], dict[str, Any]], str, str]] = [
         "reparacion-de-otra-falla",
         lambda m: _resuelta(m, repair_id=str(m.destapar_drenaje.id)),
         "repair_not_available",
-        "repair_id",
+        "repair_ids",
     ),
     (
         "reparacion-inactiva",
         lambda m: _resuelta(m, repair_id=str(m.reparacion_vieja.id)),
         "repair_not_available",
-        "repair_id",
+        "repair_ids",
     ),
     (
         "reparacion-sin-falla",
         lambda m: _resuelta(m, outcome="needs_revisit", observation="x", failure_id=None),
         "repair_without_failure",
-        "repair_id",
+        "repair_ids",
     ),
     (
         "falla-con-id-y-otro",
@@ -694,16 +697,32 @@ VALIDACIONES: list[tuple[str, Callable[[Mundo], dict[str, Any]], str, str]] = [
         "failure_id",
     ),
     (
-        "reparacion-con-id-y-otro",
-        lambda m: _resuelta(m, repair_other_text="Otra cosa", observation="x"),
+        "reparacion-vieja-y-nueva-juntas",
+        lambda m: _resuelta(m, repair_ids=[str(m.carga_de_gas.id)]),
         "repair_ambiguous",
-        "repair_id",
+        "repair_ids",
+    ),
+    (
+        "reparacion-repetida",
+        lambda m: _resuelta(m, repair_id=None, repair_ids=[str(m.carga_de_gas.id)] * 2),
+        "repair_repeated",
+        "repair_ids",
+    ),
+    (
+        "una-de-otra-falla-entre-varias",
+        lambda m: _resuelta(
+            m,
+            repair_id=None,
+            repair_ids=[str(m.carga_de_gas.id), str(m.destapar_drenaje.id)],
+        ),
+        "repair_not_available",
+        "repair_ids",
     ),
     (
         "reparacion-de-catalogo-con-falla-otro",
         lambda m: _resuelta(m, failure_id=None, failure_other_text="Otra", observation="x"),
         "repair_not_available",
-        "repair_id",
+        "repair_ids",
     ),
     (
         "otro-sin-observacion",
@@ -1350,3 +1369,52 @@ async def test_linea_con_precio_se_rechaza(mundo: Mundo) -> None:
     response = await _cerrar(mundo.celular, orden.id, _resuelta(mundo, parts=partes))
 
     assert response.status_code == 422
+
+
+# E05-16, criterios 1 y 2: una falla y varias de sus reparaciones, más "Otro" si hace falta.
+async def test_cierra_con_varias_reparaciones_y_otro(mundo: Mundo) -> None:
+    m = mundo
+    # El capacitor es de split: la orden tiene que ser de un split.
+    orden = await _orden(m, equipment=await _equipo_split(m))
+    response = await _cerrar(
+        m.celular,
+        orden.id,
+        _resuelta(
+            m,
+            repair_id=None,
+            repair_ids=[str(m.cambio_de_capacitor.id), str(m.carga_de_gas.id)],
+            repair_other_text="Ajuste de paletas",
+            observation="Se ajustaron las paletas",
+        ),
+    )
+
+    assert response.status_code == 201, response.text
+    async with SessionLocal() as session:
+        filas = (
+            await session.execute(
+                select(
+                    WorkOrderClosureRepair.repair_id, WorkOrderClosureRepair.created_by
+                ).order_by(WorkOrderClosureRepair.position)
+            )
+        ).all()
+        cierre = await session.scalar(select(WorkOrderClosure))
+    assert [f.repair_id for f in filas] == [m.cambio_de_capacitor.id, m.carga_de_gas.id]
+    assert {f.created_by for f in filas} == {m.celular.id}
+    assert cierre is not None and cierre.repair_other_text == "Ajuste de paletas"
+
+
+# E05-16, criterio 8: el reenvío del mismo cierre no duplica las reparaciones.
+async def test_reenvio_no_duplica_reparaciones(mundo: Mundo) -> None:
+    m = mundo
+    orden = await _orden(m, equipment=await _equipo_split(m))
+    payload = _resuelta(
+        m, repair_id=None, repair_ids=[str(m.cambio_de_capacitor.id), str(m.carga_de_gas.id)]
+    )
+
+    primero = await _cerrar(m.celular, orden.id, payload)
+    segundo = await _cerrar(m.celular, orden.id, payload)
+
+    assert (primero.status_code, segundo.status_code) == (201, 200), segundo.text
+    async with SessionLocal() as session:
+        total = await session.scalar(select(func.count()).select_from(WorkOrderClosureRepair))
+    assert total == 2

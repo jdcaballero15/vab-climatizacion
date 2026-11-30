@@ -16,7 +16,14 @@ const OPTIONS: ClosureOptions = {
   tasks: [{ id: "k1", name: "Limpiar filtros" }],
   requires_failure_repair: true,
   failures: [
-    { id: "f1", name: "No enfría", repairs: [{ id: "r1", name: "Carga de gas" }] },
+    {
+      id: "f1",
+      name: "No enfría",
+      repairs: [
+        { id: "r1", name: "Carga de gas" },
+        { id: "r2", name: "Cambio de capacitor" },
+      ],
+    },
     { id: "f2", name: "Pierde agua", repairs: [] },
   ],
   parts: [
@@ -33,7 +40,7 @@ function draft(overrides: Partial<ClosureDraft> = {}): ClosureDraft {
     technicianIds: ["t1"],
     outcome: "done",
     failure: "f1",
-    repair: "r1",
+    repairs: ["r1"],
     equipmentCondition: "working",
     noSignatureReason: "refused",
     ...overrides,
@@ -76,14 +83,14 @@ describe("missingFields", () => {
 
   // E05-04, criterio 4.
   it("con Resuelta y un tipo que la pide, exige falla y reparación", () => {
-    expect(missingFields(draft({ failure: "", repair: "" }), OPTIONS)).toEqual({
+    expect(missingFields(draft({ failure: "", repairs: [] }), OPTIONS)).toEqual({
       failure_id: "Elegí la falla.",
-      repair_id: "Elegí la reparación.",
+      repair_ids: "Elegí al menos una reparación.",
     });
   });
 
   it("no exige falla ni reparación si el tipo no las pide o no está resuelta", () => {
-    const sinFalla = { failure: "", repair: "" };
+    const sinFalla = { failure: "", repairs: [] };
     expect(missingFields(draft(sinFalla), { ...OPTIONS, requires_failure_repair: false })).toEqual(
       {},
     );
@@ -94,7 +101,7 @@ describe("missingFields", () => {
 
   // E05-04, criterio 6.
   it('con "Otro" pide cuál y la observación', () => {
-    expect(missingFields(draft({ failure: OTHER, repair: OTHER }), OPTIONS)).toEqual({
+    expect(missingFields(draft({ failure: OTHER, repairs: [OTHER] }), OPTIONS)).toEqual({
       failure_other_text: "Escribí cuál es la falla.",
       repair_other_text: "Escribí cuál es la reparación.",
       observation: "Escribí una observación.",
@@ -122,7 +129,7 @@ describe("missingFields", () => {
           outcome: "not_done",
           notDoneReason: "client_absent",
           failure: "",
-          repair: "",
+          repairs: [],
           equipmentCondition: null,
         }),
         OPTIONS,
@@ -137,7 +144,7 @@ describe("missingFields en taller", () => {
   const GALPON: ClosureOptions = { ...OPTIONS, workshop_stage: "workshop" };
 
   it("el retiro hecho pide la firma, sin falla, reparación ni estado del equipo", () => {
-    const retiro = draft({ failure: "", repair: "", equipmentCondition: null });
+    const retiro = draft({ failure: "", repairs: [], equipmentCondition: null });
     expect(missingFields(retiro, RETIRO)).toEqual({
       signature: "Pedile la firma al cliente: entrega o recibe el equipo.",
     });
@@ -161,7 +168,10 @@ describe("missingFields en taller", () => {
 
 describe("repairsFor", () => {
   it("solo las reparaciones de la falla elegida", () => {
-    expect(repairsFor(draft(), OPTIONS)).toEqual([{ id: "r1", name: "Carga de gas" }]);
+    expect(repairsFor(draft(), OPTIONS)).toEqual([
+      { id: "r1", name: "Carga de gas" },
+      { id: "r2", name: "Cambio de capacitor" },
+    ]);
     expect(repairsFor(draft({ failure: "f2" }), OPTIONS)).toEqual([]);
     expect(repairsFor(draft({ failure: OTHER }), OPTIONS)).toEqual([]);
   });
@@ -176,7 +186,7 @@ describe("toClosurePayload", () => {
       task_ids: ["k1"],
       failure_id: "f1",
       failure_other_text: null,
-      repair_id: "r1",
+      repair_ids: ["r1"],
       repair_other_text: null,
       equipment_condition: "working",
       not_done_reason: null,
@@ -221,15 +231,25 @@ describe("toClosurePayload", () => {
 
   it('manda el texto de "Otro" en lugar del id', () => {
     const payload = toClosurePayload(
-      draft({ failure: OTHER, failureOther: " Ruido ", repair: OTHER, repairOther: "Ajuste" }),
+      draft({ failure: OTHER, failureOther: " Ruido ", repairs: [OTHER], repairOther: "Ajuste" }),
       "key",
     );
     expect(payload).toMatchObject({
       failure_id: null,
       failure_other_text: "Ruido",
-      repair_id: null,
+      repair_ids: [],
       repair_other_text: "Ajuste",
     });
+  });
+
+  // E05-16: varias reparaciones de la falla, en el orden marcado, y "Otro" además.
+  it("manda varias reparaciones y el Otro juntos", () => {
+    const payload = toClosurePayload(
+      draft({ repairs: ["r2", OTHER, "r1"], repairOther: " Ajuste " }),
+      "key",
+    );
+    expect(payload).toMatchObject({ repair_ids: ["r2", "r1"], repair_other_text: "Ajuste" });
+    expect(payload).not.toHaveProperty("repair_id");
   });
 
   it("con No se pudo hacer manda el motivo y no el estado del equipo", () => {
@@ -258,14 +278,27 @@ describe("restoreDraft", () => {
   });
 
   it("una falla que ya no está vuelve a sin elegir, con su reparación", () => {
-    const saved = draft({ failure: "f9", repair: "r1" });
-    expect(restoreDraft(saved, OPTIONS)).toMatchObject({ failure: "", repair: "" });
+    const saved = draft({ failure: "f9", repairs: ["r1"] });
+    expect(restoreDraft(saved, OPTIONS)).toMatchObject({ failure: "", repairs: [] });
   });
 
-  it("una reparación que ya no es de la falla vuelve a sin elegir", () => {
-    expect(restoreDraft(draft({ repair: "r9" }), OPTIONS)).toMatchObject({
+  it("una reparación que ya no es de la falla se desmarca y quedan las demás", () => {
+    expect(restoreDraft(draft({ repairs: ["r9", "r2"] }), OPTIONS)).toMatchObject({
       failure: "f1",
-      repair: "",
+      repairs: ["r2"],
+    });
+  });
+
+  // E05-16: un borrador guardado con la versión anterior tenía una sola reparación.
+  it("un borrador de antes de E05-16 vuelve con su reparación marcada", () => {
+    const viejo = { ...draft(), repair: "r1" } as Partial<ClosureDraft> & { repair: string };
+    delete viejo.repairs;
+    expect(restoreDraft(viejo as ClosureDraft, OPTIONS).repairs).toEqual(["r1"]);
+    const conOtro = { ...draft(), repair: OTHER, repairOther: "Ajuste" } as Partial<ClosureDraft>;
+    delete conOtro.repairs;
+    expect(restoreDraft(conOtro as ClosureDraft, OPTIONS)).toMatchObject({
+      repairs: [OTHER],
+      repairOther: "Ajuste",
     });
   });
 
@@ -273,7 +306,7 @@ describe("restoreDraft", () => {
     const saved = draft({
       failure: OTHER,
       failureOther: "Ruido",
-      repair: OTHER,
+      repairs: [OTHER],
       repairOther: "Ajuste",
     });
     expect(restoreDraft(saved, OPTIONS)).toEqual(saved);
@@ -343,7 +376,7 @@ describe("checklist", () => {
   it("con requiere reparación la falla pasa a ser obligatoria", () => {
     const sinFalla = draft({
       failure: "",
-      repair: "",
+      repairs: [],
       checklist: {
         s1: ok,
         s2: { result: "not_ok", observation: "Bandeja tapada", requiresRepair: true },
@@ -351,7 +384,7 @@ describe("checklist", () => {
     });
     expect(missingFields(sinFalla, MANT)).toEqual({
       failure_id: "Elegí la falla.",
-      repair_id: "Elegí la reparación.",
+      repair_ids: "Elegí al menos una reparación.",
     });
     const sinReparar = { ...sinFalla, checklist: { s1: ok, s2: ok } };
     expect(missingFields(sinReparar, MANT)).toEqual({});

@@ -20,6 +20,7 @@ from app.db.models.work_order import (
     WorkOrderAssignment,
     WorkOrderCancellation,
     WorkOrderClosure,
+    WorkOrderClosureRepair,
     WorkOrderEvent,
 )
 from app.db.session import SessionLocal, engine
@@ -45,6 +46,7 @@ TABLES = [
     WorkOrderEvent.__table__,
     WorkOrderAssignment.__table__,
     WorkOrderClosure.__table__,
+    WorkOrderClosureRepair.__table__,
     WorkOrderCancellation.__table__,
 ]
 PENDING_URL = "/admin/orders?status=pending"

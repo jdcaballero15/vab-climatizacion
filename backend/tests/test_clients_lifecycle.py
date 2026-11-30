@@ -12,16 +12,21 @@ from httpx import ASGITransport, AsyncClient, Response
 from sqlalchemy import select, text
 
 from app.db.models.audit import AuditEvent
-from app.db.models.catalog import EquipmentType, WorkType
+from app.db.models.catalog import EquipmentType, Failure, Repair, WorkType
 from app.db.models.client import Client, ClientContact, ClientSite
 from app.db.models.equipment import Equipment, EquipmentTransfer
 from app.db.models.import_batch import ImportBatch
 from app.db.models.legacy_reference import LegacyReference
 from app.db.models.part import Part, PartUsage
 from app.db.models.user import User, UserRole
-from app.db.models.work_order import WorkOrder, WorkOrderEvent
+from app.db.models.work_order import (
+    WorkOrder,
+    WorkOrderClosure,
+    WorkOrderClosureRepair,
+    WorkOrderEvent,
+)
 from app.db.session import SessionLocal, engine
-from app.domain.work_order import OrderStatus, WorkOrderEventType
+from app.domain.work_order import ClosureOutcome, OrderStatus, WorkOrderEventType
 from app.main import app
 from tests.factories import make_user, make_work_order
 from tests.test_work_order_closure_admin import TABLES as CLOSURE_TABLES
@@ -308,6 +313,40 @@ async def test_ficha_del_equipo_con_trabajos_repuestos_e_importados(mundo: Mundo
     assert por_numero[nueva.number]["imported"] is False
     assert por_numero[importada.number]["imported"] is True
     assert "price" not in str(ficha)
+
+
+# E05-16: la ficha muestra todas las reparaciones del último cierre, con "Otro" al final.
+async def test_ficha_del_equipo_con_varias_reparaciones(mundo: Mundo) -> None:
+    m = mundo
+    orden = await _orden(m, OrderStatus.done, equipo=m.split)
+    falla = Failure(name="No enfría")
+    await _seed([falla])
+    carga = Repair(name="Carga de gas", failure_id=falla.id)
+    soldar = Repair(name="Soldar virola", failure_id=falla.id)
+    cierre = WorkOrderClosure(
+        work_order_id=orden.id,
+        closed_by=m.admin.id,
+        idempotency_key=uuid.uuid4(),
+        outcome=ClosureOutcome.done,
+        failure_id=falla.id,
+        repair_other_text="Ajuste de paletas",
+    )
+    await _seed([carga, soldar, cierre])
+    await _seed(
+        [
+            WorkOrderClosureRepair(
+                closure_id=cierre.id, repair_id=soldar.id, position=0, created_by=m.admin.id
+            ),
+            WorkOrderClosureRepair(
+                closure_id=cierre.id, repair_id=carga.id, position=1, created_by=m.admin.id
+            ),
+        ]
+    )
+
+    ficha = (await _call(m.admin, "GET", f"/admin/equipment/{m.split.id}/file")).json()
+
+    (trabajo,) = ficha["orders"]
+    assert trabajo["repair"] == "Soldar virola, Carga de gas, Ajuste de paletas"
 
 
 # E03-07 para equipos: baja (no con órdenes abiertas), lista de dados de baja y restauración.

@@ -104,6 +104,9 @@ class ClosureCreate(BaseModel):
     task_ids: list[uuid.UUID] = []
     failure_id: uuid.UUID | None = None
     failure_other_text: OtherText = None
+    # E05-16: varias reparaciones de la falla elegida, en el orden en que se marcaron.
+    repair_ids: list[uuid.UUID] = []
+    # Una sola: lo manda la app anterior a E05-16 que quedó en caché. No va con repair_ids.
     repair_id: uuid.UUID | None = None
     repair_other_text: OtherText = None
     equipment_condition: EquipmentCondition | None = None
@@ -150,10 +153,16 @@ class ClosureCheckAdminOut(BaseModel):
     requires_repair: bool
 
 
+class ClosureRepairAdminOut(BaseModel):
+    name: str
+    # Escrita a mano en "Otro": se destaca al revisar (E04-08, criterio 5).
+    is_other: bool
+
+
 class ClosureAdminOut(BaseModel):
     """Lo que cargó la escuadrilla al cerrar, para que administración lo revise (E04-08).
 
-    Falla y reparación vienen como texto: el nombre del catálogo o lo escrito en "Otro".
+    Falla y reparaciones vienen como texto: el nombre del catálogo o lo escrito en "Otro".
     """
 
     outcome: ClosureOutcome
@@ -163,10 +172,10 @@ class ClosureAdminOut(BaseModel):
     technicians: list[str]
     tasks: list[str]
     failure: str | None
-    repair: str | None
-    # Escritas a mano en "Otro": se destacan al revisar (E04-08, criterio 5).
+    # Escrita a mano en "Otro": se destaca al revisar (E04-08, criterio 5).
     failure_is_other: bool
-    repair_is_other: bool
+    # E05-16: las de la lista en el orden elegido y, al final, la de "Otro".
+    repairs: list[ClosureRepairAdminOut]
     equipment_condition: EquipmentCondition | None
     not_done_reason: NotDoneReason | None
     observation: str | None

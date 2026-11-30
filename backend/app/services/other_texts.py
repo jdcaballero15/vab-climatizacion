@@ -22,7 +22,7 @@ from app.db.models.catalog import Failure, Repair
 from app.db.models.other_text import DismissedOtherText
 from app.db.models.part import Part, PartUsage
 from app.db.models.user import User
-from app.db.models.work_order import WorkOrderClosure
+from app.db.models.work_order import WorkOrderClosure, WorkOrderClosureRepair
 from app.services import catalog as catalog_service
 from app.services import parts as parts_service
 
@@ -130,10 +130,11 @@ async def promote(
             .values(failure_id=target, failure_other_text=None)
         )
     else:
+        await _add_repair(session, matches, target, actor)
         await session.execute(
             update(WorkOrderClosure)
             .where(WorkOrderClosure.id.in_(matches))
-            .values(repair_id=target, repair_other_text=None)
+            .values(repair_other_text=None)
         )
     await session.commit()
     return len(matches)
@@ -189,3 +190,34 @@ async def check_target(session: AsyncSession, kind: Kind, target_id: uuid.UUID) 
     )
     if await session.get(model, target_id) is None:
         raise TargetNotFoundError
+
+
+async def _add_repair(
+    session: AsyncSession, closure_ids: Sequence[uuid.UUID], repair_id: uuid.UUID, actor: User
+) -> None:
+    """Suma la reparación al final de las de cada cierre, salvo donde ya estaba (E05-16)."""
+    rows = await session.execute(
+        select(
+            WorkOrderClosureRepair.closure_id,
+            func.max(WorkOrderClosureRepair.position),
+            func.bool_or(WorkOrderClosureRepair.repair_id == repair_id),
+        )
+        .where(
+            WorkOrderClosureRepair.closure_id.in_(closure_ids),
+            WorkOrderClosureRepair.deleted_at.is_(None),
+        )
+        .group_by(WorkOrderClosureRepair.closure_id)
+    )
+    current = {closure_id: (last, has_it) for closure_id, last, has_it in rows}
+    session.add_all(
+        [
+            WorkOrderClosureRepair(
+                closure_id=closure_id,
+                repair_id=repair_id,
+                position=current[closure_id][0] + 1 if closure_id in current else 0,
+                created_by=actor.id,
+            )
+            for closure_id in closure_ids
+            if not current.get(closure_id, (0, False))[1]
+        ]
+    )

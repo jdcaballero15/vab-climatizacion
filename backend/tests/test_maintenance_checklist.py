@@ -33,6 +33,7 @@ from app.db.models.work_order import (
     WorkOrderClosure,
     WorkOrderClosureCheck,
     WorkOrderClosurePhoto,
+    WorkOrderClosureRepair,
     WorkOrderClosureTask,
     WorkOrderClosureTechnician,
     WorkOrderEvent,
@@ -64,6 +65,7 @@ TABLES = [
     WorkOrderAssignment.__table__,
     WorkOrderCheckItem.__table__,
     WorkOrderClosure.__table__,
+    WorkOrderClosureRepair.__table__,
     WorkOrderClosureTechnician.__table__,
     WorkOrderClosureTask.__table__,
     WorkOrderClosureCheck.__table__,
@@ -494,7 +496,7 @@ async def test_la_oficina_ve_checklist_y_reparacion(mundo: Mundo) -> None:
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["failure"] == "No enfría"
-    assert body["repair"] == "Carga de gas"
+    assert body["repairs"] == [{"name": "Carga de gas", "is_other": False}]
     assert body["checklist"] == [
         {
             "name": "Limpieza de filtros",

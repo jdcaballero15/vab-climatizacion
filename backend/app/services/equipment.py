@@ -17,7 +17,7 @@ from app.api.schemas.equipment import (
     EquipmentTransferOut,
     EquipmentUpdate,
 )
-from app.db.models.catalog import EquipmentType, Failure, Repair, WorkType
+from app.db.models.catalog import EquipmentType, Failure, WorkType
 from app.db.models.client import Client, ClientSite
 from app.db.models.equipment import Equipment, EquipmentTransfer
 from app.db.models.legacy_reference import LegacyReference
@@ -26,7 +26,8 @@ from app.db.models.user import User
 from app.db.models.work_order import WorkOrder, WorkOrderClosure, WorkOrderEvent
 from app.db.repositories.catalog import EquipmentTypeRepository
 from app.db.repositories.equipment import EquipmentRepository
-from app.domain.work_order import OPEN_STATUSES, WorkOrderEventType
+from app.db.repositories.work_order import WorkOrderClosureRepository
+from app.domain.work_order import OPEN_STATUSES, WorkOrderEventType, repairs_text
 from app.services import clients as clients_service
 
 # Prefijo de los tipos sin prefijo propio, como un tipo recién creado (D-002).
@@ -326,19 +327,20 @@ async def _history(
             Client.name,
             closure,
             Failure.name,
-            Repair.name,
             imported,
         )
         .join(WorkType, WorkType.id == WorkOrder.work_type_id)
         .join(Client, Client.id == WorkOrder.client_id)
         .outerjoin(closure, true())
         .outerjoin(Failure, Failure.id == closure.failure_id)
-        .outerjoin(Repair, Repair.id == closure.repair_id)
         .where(WorkOrder.equipment_id == equipment_id, WorkOrder.deleted_at.is_(None))
         .order_by(func.coalesce(created, WorkOrder.created_at).desc(), WorkOrder.number.desc())
     )
     items = rows.all()
     materials = await _materials(session, [row[0].id for row in items])
+    repairs = await WorkOrderClosureRepository(session).repair_names(
+        [row[4].id for row in items if row[4] is not None]
+    )
     return [
         EquipmentHistoryOrderOut(
             id=order.id,
@@ -349,7 +351,11 @@ async def _history(
             created_at=created_at,
             closed_at=last.closed_at if last is not None else None,
             failure=(failure or (last.failure_other_text if last is not None else None)),
-            repair=(repair or (last.repair_other_text if last is not None else None)),
+            repair=(
+                repairs_text(repairs.get(last.id, []), last.repair_other_text)
+                if last is not None
+                else None
+            ),
             observation=last.observation if last is not None else None,
             materials=materials.get(order.id, []),
             before_transfer=order.client_id != current_client_id,
@@ -362,7 +368,6 @@ async def _history(
             client_name,
             last,
             failure,
-            repair,
             was_imported,
         ) in items
     ]
