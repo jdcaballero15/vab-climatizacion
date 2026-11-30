@@ -291,6 +291,8 @@ async def invoice_detail_pdf(session: AsyncSession, invoice_id: uuid.UUID) -> tu
                 amount=_money(line.unit_price),
             )
             for line in (await order_repairs.get_repairs(session, order.id)).lines
+            # En $0 no se cobran: aprobadas antes de E04-16 o sin precio cargado.
+            if line.unit_price
         ]
         billing = amounts[order.id]
         if billing.labor_amount:

@@ -10,6 +10,8 @@ interface OrderRepairsProps {
   orderNumber: number;
   /** Mano de obra cargada a mano: con reparaciones con precio, puede cobrarse dos veces. */
   laborAmount: string;
+  /** Cancelada, facturada o cobrada: la API ya no deja corregirla. */
+  locked?: boolean;
 }
 
 /**
@@ -17,7 +19,12 @@ interface OrderRepairsProps {
  * administración las saca o agrega una de la falla de cada visita; al aprobar el precio
  * queda fijo, como los materiales.
  */
-export function OrderRepairs({ orderId, orderNumber, laborAmount }: OrderRepairsProps) {
+export function OrderRepairs({
+  orderId,
+  orderNumber,
+  laborAmount,
+  locked = false,
+}: OrderRepairsProps) {
   const repairs = useOrderRepairs(orderId);
 
   if (repairs.isLoading) {
@@ -27,7 +34,7 @@ export function OrderRepairs({ orderId, orderNumber, laborAmount }: OrderRepairs
     return <p role="alert">No se pudieron cargar las reparaciones.</p>;
   }
   const { approved, lines, others, total } = repairs.data;
-  const editable = !approved;
+  const editable = !approved && !locked;
   // Decisión del 2026-11-30: no se descuenta nada solo; se avisa para que lo revisen.
   const doubleCharge = editable && Number(laborAmount) > 0 && Number(total) > 0;
 
@@ -112,7 +119,7 @@ function RepairRow({
           <div className="order-materials__actions">
             <button
               type="button"
-              aria-label={`Sacar ${line.name}`}
+              aria-label={`Sacar ${line.name} de la visita del ${formatDate(line.visit_closed_at)}`}
               disabled={remove.isPending}
               onClick={() => remove.mutate()}
             >

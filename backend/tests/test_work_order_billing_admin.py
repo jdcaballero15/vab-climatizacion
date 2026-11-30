@@ -700,3 +700,30 @@ async def test_la_factura_lista_cada_reparacion(
     reparacion = next(line for line in bloque.lines if line.description == "Reparación 1000")
     assert (reparacion.unit_price, reparacion.amount) == ("$ 1.000,00", "$ 1.000,00")
     assert bloque.total == "$ 16.000,50"
+
+
+# Las reparaciones en $0 (aprobadas antes de E04-16 o sin precio cargado) no van a la factura.
+async def test_la_factura_omite_reparaciones_en_cero(
+    mundo: Mundo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    m = mundo
+    orden = await _terminada(m)
+    await _con_reparaciones(m, orden, "1000", "0")
+    await _aprobar(m, orden.id)
+    factura = (await _facturar(m, orden)).json()
+    detalles: list[pdf.InvoiceDetailData] = []
+    original = pdf.build_invoice_detail
+
+    def capturar(data: pdf.InvoiceDetailData, *args: Any, **kwargs: Any) -> bytes:
+        detalles.append(data)
+        return original(data, *args, **kwargs)
+
+    monkeypatch.setattr(pdf, "build_invoice_detail", capturar)
+
+    response = await _send(m.admin, "GET", f"/admin/invoices/{factura['id']}/pdf")
+
+    assert response.status_code == 200
+    (bloque,) = detalles[0].orders
+    descripciones = [line.description for line in bloque.lines]
+    assert "Reparación 1000" in descripciones
+    assert "Reparación 0" not in descripciones

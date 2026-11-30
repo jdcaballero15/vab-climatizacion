@@ -79,13 +79,13 @@ function stubApi(repairs: Repairs = REPARACIONES) {
   return calls;
 }
 
-function renderRepairs(laborAmount = "0.00") {
+function renderRepairs(laborAmount = "0.00", locked = false) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   return render(
     <QueryClientProvider client={client}>
-      <OrderRepairs orderId="o3" orderNumber={3} laborAmount={laborAmount} />
+      <OrderRepairs orderId="o3" orderNumber={3} laborAmount={laborAmount} locked={locked} />
     </QueryClientProvider>,
   );
 }
@@ -114,7 +114,9 @@ describe("OrderRepairs", () => {
     renderRepairs();
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole("button", { name: "Sacar Carga de gas" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Sacar Carga de gas de la visita del 28/10/2026" }),
+    );
 
     await waitFor(() =>
       expect(calls).toContainEqual(
@@ -163,6 +165,16 @@ describe("OrderRepairs", () => {
     await screen.findByRole("table", { name: "Reparaciones de la orden N° 3" });
     expect(screen.queryByRole("button", { name: /Sacar/ })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Visita")).not.toBeInTheDocument();
+  });
+
+  it("cancelada sin aprobar no se edita ni avisa doble cobro", async () => {
+    stubApi();
+    renderRepairs("20000.00", true);
+
+    await screen.findByRole("table", { name: "Reparaciones de la orden N° 3" });
+    expect(screen.queryByRole("button", { name: /Sacar/ })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Visita")).not.toBeInTheDocument();
+    expect(screen.queryByText(/se cobre dos veces/)).not.toBeInTheDocument();
   });
 
   // Decisión del 2026-11-30, opción A.

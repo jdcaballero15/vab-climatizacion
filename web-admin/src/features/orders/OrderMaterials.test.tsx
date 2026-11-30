@@ -107,13 +107,13 @@ function stubApi(
   return calls;
 }
 
-function renderMaterials() {
+function renderMaterials(locked = false) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   return render(
     <QueryClientProvider client={client}>
-      <OrderMaterials orderId="o3" orderNumber={3} />
+      <OrderMaterials orderId="o3" orderNumber={3} locked={locked} />
     </QueryClientProvider>,
   );
 }
@@ -188,6 +188,15 @@ describe("OrderMaterials", () => {
         }),
       ),
     );
+  });
+
+  it("cancelada sin aprobar no se edita", async () => {
+    stubApi();
+    renderMaterials(true);
+
+    await screen.findByText(/Caño de cobre/);
+    expect(screen.queryByLabelText("Cantidad de Gas R410A")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sacar" })).not.toBeInTheDocument();
   });
 
   it("agrega un material de la lista", async () => {

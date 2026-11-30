@@ -21,13 +21,20 @@ interface OrderMaterialsProps {
   orderNumber: number;
   /** Dentro de Importes: sin el botón de aprobar, que va abajo del total de la orden. */
   embedded?: boolean;
+  /** Cancelada, facturada o cobrada: la API ya no deja corregirla. */
+  locked?: boolean;
 }
 
 /**
  * Materiales de la orden con precio y total (E05-05). Hasta aprobarla, administración
  * corrige, agrega, saca y pasa a la lista los "Otro"; al aprobarla el precio queda fijo.
  */
-export function OrderMaterials({ orderId, orderNumber, embedded = false }: OrderMaterialsProps) {
+export function OrderMaterials({
+  orderId,
+  orderNumber,
+  embedded = false,
+  locked = false,
+}: OrderMaterialsProps) {
   const materials = useOrderMaterials(orderId);
 
   if (materials.isLoading) {
@@ -37,7 +44,7 @@ export function OrderMaterials({ orderId, orderNumber, embedded = false }: Order
     return <p role="alert">No se pudieron cargar los materiales.</p>;
   }
   const { approved, lines, total } = materials.data;
-  const editable = !approved;
+  const editable = !approved && !locked;
   const Title = embedded ? "h5" : "h4";
 
   return (

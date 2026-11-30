@@ -65,6 +65,21 @@ describe("closureDrafts", () => {
     expect(loaded?.photos[0].blob.size).toBe(4);
   });
 
+  // E05-16: un borrador de antes tiene una sola reparación en `repair`; vuelve marcada.
+  it("recupera la reparación de un borrador guardado antes de E05-16", async () => {
+    const legacy: Partial<StoredClosure["draft"]> & { repair: string } = {
+      ...EMPTY_DRAFT,
+      repair: "r1",
+    };
+    delete legacy.repairs;
+    await saveClosureDraft(stored({ draft: legacy as StoredClosure["draft"] }));
+
+    const loaded = await loadClosureDraft(CELULAR1, ORDER);
+
+    expect(loaded?.draft.repairs).toEqual(["r1"]);
+    expect(loaded?.draft).not.toHaveProperty("repair");
+  });
+
   it("guardar de nuevo reemplaza el borrador de esa orden", async () => {
     await saveClosureDraft(stored());
     await saveClosureDraft(
