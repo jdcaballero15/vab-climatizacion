@@ -317,4 +317,14 @@ describe("OrderMaterials", () => {
       await screen.findByText(/1 reparación con precio \$0: si aprobás ahora, queda en \$0/),
     ).toBeInTheDocument();
   });
+
+  // Sin las reparaciones cargadas no se puede aprobar: el aviso de $0 llegaría tarde.
+  it("no deja aprobar mientras cargan las reparaciones", async () => {
+    stubApi(MATERIALES, (call) =>
+      call.path.endsWith("/repairs") ? (new Promise(() => {}) as unknown as Response) : undefined,
+    );
+    renderMaterials();
+
+    expect(await screen.findByRole("button", { name: "Aprobar orden" })).toBeDisabled();
+  });
 });

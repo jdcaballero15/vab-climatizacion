@@ -126,7 +126,8 @@ export function ApproveOrder({ orderId }: { orderId: string }) {
       <button
         type="button"
         className="btn--primary"
-        disabled={approve.isPending}
+        // Hasta tener las reparaciones no se sabe si alguna queda en $0.
+        disabled={approve.isPending || !repairs.data}
         onClick={() => approve.mutate()}
       >
         Aprobar orden

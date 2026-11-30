@@ -236,6 +236,7 @@ const EVENT_LABELS: Record<string, string> = {
   invoice_corrected: "Factura corregida",
   charges_changed: "Cambio de cargos",
   repair_order_opened: "Se abrió una orden de reparación",
+  repairs_changed: "Cambio de reparaciones",
 };
 
 /** Cómo se lee un paso de la línea de tiempo de la orden (E04-06). */
