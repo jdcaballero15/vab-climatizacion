@@ -2,7 +2,7 @@
 
 > Generado por `python3 scripts/validate_stories.py --write-index`. No editar a mano.
 
-**Total: 133 historias.** done: 109, draft: 10, icebox: 12, ready: 2
+**Total: 133 historias.** done: 110, draft: 10, icebox: 12, ready: 1
 
 Leyenda: **Bloq.** = decisión abierta que impide implementarla. **Supone** = decisión con propuesta vigente en la que se apoya.
 
@@ -104,7 +104,7 @@ Leyenda: **Bloq.** = decisión abierta que impide implementarla. **Supone** = de
 | [E05-13](E05-app-tecnico/E05-13-no-perder-un-cierre-si-se-corta-la-conexion.md) | No perder un cierre si se corta la conexión | Debe | M | done | technician | - | - | E05-04, E05-12, E05-06 |
 | [E05-14](E05-app-tecnico/E05-14-ver-las-ordenes-hechas-esta-semana.md) | Ver las órdenes hechas esta semana | Debería | S | done | technician | - | - | E05-01, E05-04 |
 | [E05-15](E05-app-tecnico/E05-15-agregar-el-equipo-desde-el-celular.md) | Agregar el equipo desde el celular | Debería | M | done | technician | - | D-002, D-013 | E03-10, E04-12, E05-02 |
-| [E05-16](E05-app-tecnico/E05-16-varias-reparaciones-por-visita.md) | Varias reparaciones por visita | Debe | L | ready | technician, admin | - | - | E05-04, E02-12 |
+| [E05-16](E05-app-tecnico/E05-16-varias-reparaciones-por-visita.md) | Varias reparaciones por visita | Debe | L | done | technician, admin | - | - | E05-04, E02-12 |
 
 ## E06 Órdenes de taller
 
