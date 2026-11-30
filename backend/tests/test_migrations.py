@@ -472,6 +472,7 @@ def test_migracion_del_cierre_es_reversible() -> None:
             "work_order_closure",
             "work_order_closure_check",
             "work_order_closure_photo",
+            "work_order_closure_repair",
             "work_order_closure_task",
             "work_order_closure_technician",
         ]
@@ -616,5 +617,52 @@ def test_migracion_del_checklist_de_mantenimiento() -> None:
         assert len(_names("SELECT name FROM work_order_check_item")) == 6
         command.downgrade(cfg, "451cd042f251")
         assert _names(objetos) == []
+    finally:
+        command.downgrade(cfg, "base")
+
+
+# E05-16: la reparación de cada cierre pasa a la tabla de reparaciones del cierre; el
+# downgrade la devuelve a work_order_closure.repair_id.
+def test_migracion_de_varias_reparaciones_por_cierre() -> None:
+    cfg = _alembic_config()
+    _reset_database()
+
+    command.upgrade(cfg, "b4e6d8f0a213")
+    try:
+        _execute(
+            "INSERT INTO app_user (id, email, full_name, role, password_hash, is_active) "
+            "VALUES ('00000000-0000-0000-0000-000000000001', 't@ot-demo.com', 'T', "
+            "'technician', 'x', true)",
+            "INSERT INTO client (id, number, name, segment) "
+            "VALUES ('00000000-0000-0000-0000-000000000002', '1', 'C', 'unclassified')",
+            "INSERT INTO client_site (id, client_id, address, is_active) "
+            "VALUES ('00000000-0000-0000-0000-000000000003', "
+            "'00000000-0000-0000-0000-000000000002', 'Calle 1', true)",
+            "INSERT INTO work_order (id, kind, source, status, client_id, client_site_id, "
+            "work_type_id) SELECT '00000000-0000-0000-0000-000000000004', 'on_site', "
+            "'manual', 'done', '00000000-0000-0000-0000-000000000002', "
+            "'00000000-0000-0000-0000-000000000003', id FROM work_type LIMIT 1",
+            "INSERT INTO work_order_closure (id, work_order_id, closed_by, outcome, repair_id, "
+            "idempotency_key) SELECT '00000000-0000-0000-0000-000000000005', "
+            "'00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000001', "
+            "'done', id, '00000000-0000-0000-0000-000000000006' FROM repair "
+            "WHERE name = 'Cambio de capacitor'",
+        )
+        command.upgrade(cfg, "head")
+        assert _names(
+            "SELECT r.name FROM work_order_closure_repair cr JOIN repair r ON r.id = cr.repair_id"
+        ) == ["Cambio de capacitor"]
+        assert (
+            _names(
+                "SELECT column_name FROM information_schema.columns "
+                "WHERE table_name = 'work_order_closure' AND column_name = 'repair_id'"
+            )
+            == []
+        )
+
+        command.downgrade(cfg, "b4e6d8f0a213")
+        assert _names(
+            "SELECT r.name FROM work_order_closure c JOIN repair r ON r.id = c.repair_id"
+        ) == ["Cambio de capacitor"]
     finally:
         command.downgrade(cfg, "base")

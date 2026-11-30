@@ -29,6 +29,7 @@ from app.db.models.work_order import (
     WorkOrderCharge,
     WorkOrderClosure,
     WorkOrderClosurePhoto,
+    WorkOrderClosureRepair,
     WorkOrderClosureTask,
     WorkOrderClosureTechnician,
     WorkOrderEvent,
@@ -67,6 +68,7 @@ TABLES = [
     WorkOrderEvent.__table__,
     WorkOrderAssignment.__table__,
     WorkOrderClosure.__table__,
+    WorkOrderClosureRepair.__table__,
     WorkOrderClosureTechnician.__table__,
     WorkOrderClosureTask.__table__,
     WorkOrderCancellation.__table__,
@@ -259,6 +261,20 @@ async def test_cierre_con_todo_lo_que_cargo_la_escuadrilla(mundo: Mundo) -> None
             WorkOrderClosureTask(closure_id=closure_id, task_id=carga.id),
         ]
     )
+    # E05-16: varias de la lista, en el orden elegido, además del "Otro".
+    soldar = Repair(name="Soldar virola", failure_id=falla.id)
+    cargar = Repair(name="Carga de gas", failure_id=falla.id)
+    await _seed([soldar, cargar])
+    await _seed(
+        [
+            WorkOrderClosureRepair(
+                closure_id=closure_id, repair_id=cargar.id, position=1, created_by=m.celular.id
+            ),
+            WorkOrderClosureRepair(
+                closure_id=closure_id, repair_id=soldar.id, position=0, created_by=m.celular.id
+            ),
+        ]
+    )
 
     response = await _get(m.admin, f"{ORDERS_URL}/{orden.id}/closure")
 
@@ -272,10 +288,13 @@ async def test_cierre_con_todo_lo_que_cargo_la_escuadrilla(mundo: Mundo) -> None
         "technicians": ["Ana Ficticia", "Beto Inventado"],
         "tasks": ["Carga de gas", "Limpieza de filtros"],
         "failure": "Pérdida de gas",
-        "repair": "Soldadura en la cañería",
         # E04-08, criterio 5: lo escrito en "Otro" se destaca al revisar.
         "failure_is_other": False,
-        "repair_is_other": True,
+        "repairs": [
+            {"name": "Soldar virola", "is_other": False},
+            {"name": "Carga de gas", "is_other": False},
+            {"name": "Soldadura en la cañería", "is_other": True},
+        ],
         "equipment_condition": "working_with_notes",
         "not_done_reason": None,
         "observation": "Revisar en un mes.",

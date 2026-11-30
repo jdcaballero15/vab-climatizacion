@@ -7,7 +7,7 @@ from sqlalchemy import ColumnElement, Row, and_, func, select, true, update
 from sqlalchemy.orm import InstrumentedAttribute, aliased
 
 from app.core.dates import BUSINESS_TZ
-from app.db.models.catalog import EquipmentType, Task, WorkType
+from app.db.models.catalog import EquipmentType, Repair, Task, WorkType
 from app.db.models.client import Client, ClientSite
 from app.db.models.crew import Crew, FieldTechnician
 from app.db.models.equipment import Equipment
@@ -22,6 +22,7 @@ from app.db.models.work_order import (
     WorkOrderClosure,
     WorkOrderClosureCheck,
     WorkOrderClosurePhoto,
+    WorkOrderClosureRepair,
     WorkOrderClosureTask,
     WorkOrderClosureTechnician,
     WorkOrderEvent,
@@ -554,6 +555,24 @@ class WorkOrderClosureRepository(BaseRepository[WorkOrderClosure]):
             .limit(1)
         )
         return await self.session.scalar(stmt)
+
+    async def repair_names(self, closure_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, list[str]]:
+        """Las reparaciones de la lista de cada cierre, en el orden en que se eligieron."""
+        if not closure_ids:
+            return {}
+        stmt = (
+            select(WorkOrderClosureRepair.closure_id, Repair.name)
+            .join(Repair, Repair.id == WorkOrderClosureRepair.repair_id)
+            .where(
+                WorkOrderClosureRepair.closure_id.in_(closure_ids),
+                WorkOrderClosureRepair.deleted_at.is_(None),
+            )
+            .order_by(WorkOrderClosureRepair.position, WorkOrderClosureRepair.created_at)
+        )
+        names: dict[uuid.UUID, list[str]] = {}
+        for closure_id, name in await self.session.execute(stmt):
+            names.setdefault(closure_id, []).append(name)
+        return names
 
     async def technician_names(self, closure_id: uuid.UUID) -> list[str]:
         stmt = (

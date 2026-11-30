@@ -37,6 +37,7 @@ from app.db.models.work_order import (
     WorkOrder,
     WorkOrderAssignment,
     WorkOrderClosure,
+    WorkOrderClosureRepair,
     WorkOrderClosureTechnician,
     WorkOrderEvent,
 )
@@ -126,8 +127,18 @@ async def build(
         compare=(await _totals(session, filters, compare[0], compare[1]) if compare else None),
         by_technician=await _by_technician(session, filters),
         in_progress_by_crew=await _in_progress_by_crew(session, filters),
-        top_failures=await _ranking(session, filters, Failure, WorkOrderClosure.failure_id),
-        top_repairs=await _ranking(session, filters, Repair, WorkOrderClosure.repair_id),
+        top_failures=await _ranking(
+            session, filters, Failure, WorkOrderClosure.failure_id, WorkOrderClosure.id
+        ),
+        # Cada reparación de un cierre cuenta por separado (E05-16).
+        top_repairs=await _ranking(
+            session,
+            filters,
+            Repair,
+            WorkOrderClosureRepair.repair_id,
+            WorkOrderClosureRepair.closure_id,
+            WorkOrderClosureRepair.deleted_at.is_(None),
+        ),
         other_failures=await _others(session, filters, WorkOrderClosure.failure_other_text),
         other_repairs=await _others(session, filters, WorkOrderClosure.repair_other_text),
         maintenance=await _maintenance(session, filters),
@@ -303,13 +314,19 @@ async def _ranking(
     session: AsyncSession,
     filters: DashboardFilters,
     model: type[Failure] | type[Repair],
-    column: InstrumentedAttribute[uuid.UUID | None],
+    column: InstrumentedAttribute[uuid.UUID | None] | InstrumentedAttribute[uuid.UUID],
+    closure_id: InstrumentedAttribute[uuid.UUID],
+    *extra: ColumnElement[bool],
 ) -> list[CountOut]:
-    """Fallas o reparaciones más frecuentes en los cierres del período (E10-03)."""
+    """Fallas o reparaciones más frecuentes en los cierres del período (E10-03).
+
+    column es la que apunta al catálogo y closure_id, la del cierre: para las fallas, las
+    dos son del cierre; para las reparaciones, de work_order_closure_repair (E05-16).
+    """
     stmt = (
         select(model.id, model.name, func.count())
-        .join(WorkOrderClosure, column == model.id)
-        .where(WorkOrderClosure.id.in_(_closures_in_period(filters)))
+        .join(column.class_, column == model.id)
+        .where(closure_id.in_(_closures_in_period(filters)), *extra)
         .group_by(model.id, model.name)
         .order_by(func.count().desc(), model.name)
         .limit(_TOP)

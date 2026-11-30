@@ -14,6 +14,7 @@ from app.api.schemas.closure import (
     ClosureCreate,
     ClosureOptionsTechnicianOut,
     ClosurePhotoAdminOut,
+    ClosureRepairAdminOut,
     ClosureSignatureAdminOut,
     ClosureTechnicianOut,
     FailureChoiceTechnicianOut,
@@ -30,6 +31,7 @@ from app.db.models.work_order import (
     WorkOrderClosure,
     WorkOrderClosureCheck,
     WorkOrderClosurePhoto,
+    WorkOrderClosureRepair,
     WorkOrderClosureTask,
     WorkOrderClosureTechnician,
     WorkOrderEvent,
@@ -187,7 +189,6 @@ async def close_order(
         outcome=outcome,
         failure_id=data.failure_id,
         failure_other_text=data.failure_other_text,
-        repair_id=data.repair_id,
         repair_other_text=data.repair_other_text,
         equipment_condition=data.equipment_condition,
         not_done_reason=data.not_done_reason,
@@ -199,6 +200,14 @@ async def close_order(
     )
     session.add(closure)
     await session.flush()
+    session.add_all(
+        [
+            WorkOrderClosureRepair(
+                closure_id=closure.id, repair_id=repair_id, position=position, created_by=user.id
+            )
+            for position, repair_id in enumerate(_repair_ids(data))
+        ]
+    )
     usages = [
         PartUsage(
             work_order_id=order.id,
@@ -277,7 +286,7 @@ async def get_last_closure(
         raise ClosureNotFoundError
     closed_by = await session.get(User, closure.closed_by)
     failure = await session.get(Failure, closure.failure_id) if closure.failure_id else None
-    repair = await session.get(Repair, closure.repair_id) if closure.repair_id else None
+    repair_names = (await repo.repair_names([closure.id])).get(closure.id, [])
     signed = await repo.signature(closure.id)
     signature = (
         ClosureSignatureAdminOut(
@@ -296,9 +305,13 @@ async def get_last_closure(
         technicians=await repo.technician_names(closure.id),
         tasks=await repo.task_names(closure.id),
         failure=failure.name if failure else closure.failure_other_text,
-        repair=repair.name if repair else closure.repair_other_text,
         failure_is_other=closure.failure_other_text is not None,
-        repair_is_other=closure.repair_other_text is not None,
+        repairs=[ClosureRepairAdminOut(name=name, is_other=False) for name in repair_names]
+        + (
+            [ClosureRepairAdminOut(name=closure.repair_other_text, is_other=True)]
+            if closure.repair_other_text
+            else []
+        ),
         equipment_condition=closure.equipment_condition,
         not_done_reason=closure.not_done_reason,
         observation=closure.observation,
@@ -444,23 +457,28 @@ async def _validate(
             "failure_not_available", "failure_id", "La falla no corresponde a este equipo."
         )
 
-    if data.repair_id is not None and data.repair_other_text is not None:
+    if data.repair_id is not None and data.repair_ids:
         raise ClosureValidationError(
-            "repair_ambiguous",
-            "repair_id",
-            'Elegí una reparación de la lista u "Otro", no las dos.',
+            "repair_ambiguous", "repair_ids", "Mandá las reparaciones en una sola lista."
         )
-    has_repair = data.repair_id is not None or data.repair_other_text is not None
+    repair_ids = _repair_ids(data)
+    if len(set(repair_ids)) != len(repair_ids):
+        raise ClosureValidationError(
+            "repair_repeated", "repair_ids", "Una reparación está marcada dos veces."
+        )
+    has_repair = bool(repair_ids) or data.repair_other_text is not None
     if has_repair and not has_failure:
         raise ClosureValidationError(
-            "repair_without_failure", "repair_id", "Elegí primero la falla."
+            "repair_without_failure", "repair_ids", "Elegí primero la falla."
         )
-    if data.repair_id is not None:
+    if repair_ids:
         repairs: Sequence[Repair] = await _allowed(RepairRepository(session), equipment_type_id)
         allowed = {r.id for r in repairs if r.failure_id == data.failure_id}
-        if data.repair_id not in allowed:
+        if not set(repair_ids) <= allowed:
             raise ClosureValidationError(
-                "repair_not_available", "repair_id", "La reparación no corresponde a esa falla."
+                "repair_not_available",
+                "repair_ids",
+                "Una de las reparaciones no corresponde a esa falla.",
             )
 
     repair_needed = _validate_checklist(check_items, outcome, data)
@@ -473,7 +491,9 @@ async def _validate(
         if not has_failure:
             raise ClosureValidationError("failure_required", "failure_id", "Elegí la falla.")
         if not has_repair:
-            raise ClosureValidationError("repair_required", "repair_id", "Elegí la reparación.")
+            raise ClosureValidationError(
+                "repair_required", "repair_ids", "Elegí al menos una reparación."
+            )
 
     if outcome != ClosureOutcome.not_done and data.equipment_condition is None and not handover:
         raise ClosureValidationError(
@@ -682,3 +702,8 @@ def _event_note(outcome: ClosureOutcome, stage: WorkshopStage | None, data: Clos
     reason = data.not_done_reason
     label = NOT_DONE_REASON_LABELS[reason] if reason is not None else "sin motivo"
     return f"No se pudo hacer: {label}."
+
+
+def _repair_ids(data: ClosureCreate) -> list[uuid.UUID]:
+    """Las reparaciones elegidas; la app anterior a E05-16 manda una sola en repair_id."""
+    return [data.repair_id] if data.repair_id is not None else list(data.repair_ids)

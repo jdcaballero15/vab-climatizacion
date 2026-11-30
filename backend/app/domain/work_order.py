@@ -367,3 +367,9 @@ def resolve_transition(
     if transition.requires_reason and not (note and note.strip()):
         raise ReasonRequiredError(action)
     return transition
+
+
+def repairs_text(names: list[str], other_text: str | None) -> str | None:
+    """Las reparaciones de un cierre en una línea (E05-16): las de la lista y "Otro" al final."""
+    parts = [*names, *([other_text] if other_text else [])]
+    return ", ".join(parts) if parts else None

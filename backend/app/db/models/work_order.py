@@ -201,7 +201,7 @@ class WorkOrderClosure(TimestampedBase):
     failure_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("failure.id"), nullable=True)
     # "Otro": texto en lugar de un valor del catálogo.
     failure_other_text: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    repair_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("repair.id"), nullable=True)
+    # Las reparaciones de la lista van en work_order_closure_repair (E05-16); "Otro", acá.
     repair_other_text: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # Nulo si no se pudo hacer.
     equipment_condition: Mapped[EquipmentCondition | None] = mapped_column(
@@ -221,6 +221,35 @@ class WorkOrderClosure(TimestampedBase):
     workshop_stage: Mapped[WorkshopStage | None] = mapped_column(WORKSHOP_STAGE, nullable=True)
     # La genera el celular: reenviar el mismo cierre no lo duplica (E05-12).
     idempotency_key: Mapped[uuid.UUID] = mapped_column(Uuid, unique=True, nullable=False)
+
+
+class WorkOrderClosureRepair(TimestampedBase):
+    """Reparación de la lista hecha en un cierre (E05-16): una falla, varias reparaciones.
+
+    unit_price queda nulo hasta que administración aprueba la orden (E04-16), como los
+    materiales. Se saca con deleted_at.
+    """
+
+    __tablename__ = "work_order_closure_repair"
+    __table_args__ = (
+        Index(
+            "uq_work_order_closure_repair",
+            "closure_id",
+            "repair_id",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
+        ),
+    )
+
+    closure_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("work_order_closure.id"), nullable=False, index=True
+    )
+    repair_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("repair.id"), nullable=False)
+    # Orden en que se eligieron, para mostrarlas igual.
+    position: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    # ADMIN. Estampado al aprobar la orden (E04-16).
+    unit_price: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("app_user.id"), nullable=False)
 
 
 class WorkOrderClosureTechnician(Base):

@@ -17,7 +17,7 @@ from sqlalchemy.orm import aliased
 from app.core.config import get_settings
 from app.core.dates import BUSINESS_TZ
 from app.core.storage import ObjectStorage
-from app.db.models.catalog import Failure, Repair, WorkType
+from app.db.models.catalog import Failure, WorkType
 from app.db.models.client import Client, ClientSite
 from app.db.models.crew import Crew, FieldTechnician
 from app.db.models.document import DocumentKind, OrderDocument
@@ -33,12 +33,14 @@ from app.db.models.work_order import (
     WorkOrderClosureTechnician,
     WorkOrderEvent,
 )
+from app.db.repositories.work_order import WorkOrderClosureRepository
 from app.domain.work_order import (
     ClosureOutcome,
     EquipmentCondition,
     OrderStatus,
     WorkOrderEventType,
     WorkshopStage,
+    repairs_text,
 )
 from app.services import pdf
 
@@ -210,11 +212,15 @@ async def _work_lines(session: AsyncSession, order: WorkOrder) -> list[str]:
     )
     if workshop is not None:
         failure = await session.get(Failure, workshop.failure_id) if workshop.failure_id else None
-        repair = await session.get(Repair, workshop.repair_id) if workshop.repair_id else None
+        names = (await WorkOrderClosureRepository(session).repair_names([workshop.id])).get(
+            workshop.id, []
+        )
+        repairs = repairs_text(names, workshop.repair_other_text)
         if failure or workshop.failure_other_text:
             lines.append(f"Falla: {failure.name if failure else workshop.failure_other_text}")
-        if repair or workshop.repair_other_text:
-            lines.append(f"Reparación: {repair.name if repair else workshop.repair_other_text}")
+        if repairs:
+            count = len(names) + (1 if workshop.repair_other_text else 0)
+            lines.append(f"{'Reparación' if count == 1 else 'Reparaciones'}: {repairs}")
         if workshop.observation:
             lines.append(f"Observación: {workshop.observation}")
     rows = await session.execute(
@@ -269,12 +275,14 @@ async def monthly_report(
     ).all()
     lines: list[pdf.ReportLine] = []
     seen: set[uuid.UUID] = set()
+    repair_names = await WorkOrderClosureRepository(session).repair_names(
+        [last.id for *_, last in rows if last is not None]
+    )
     for order, finished_at, work_type, equipment, last in rows:
         if order.id in seen:
             continue
         seen.add(order.id)
         failure = await session.get(Failure, last.failure_id) if last and last.failure_id else None
-        repair = await session.get(Repair, last.repair_id) if last and last.repair_id else None
         lines.append(
             pdf.ReportLine(
                 date=f"{finished_at.astimezone(BUSINESS_TZ):%d/%m/%Y}",
@@ -285,7 +293,12 @@ async def monthly_report(
                 work_type=work_type,
                 failure=(failure.name if failure else (last.failure_other_text if last else ""))
                 or "",
-                repair=(repair.name if repair else (last.repair_other_text if last else "")) or "",
+                repair=(
+                    repairs_text(repair_names.get(last.id, []), last.repair_other_text)
+                    if last
+                    else None
+                )
+                or "",
             )
         )
     if not lines:

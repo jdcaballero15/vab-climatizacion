@@ -9,11 +9,11 @@ import pytest
 from httpx import ASGITransport, AsyncClient, Response
 from sqlalchemy import select, text
 
-from app.db.models.catalog import Failure
+from app.db.models.catalog import Failure, Repair
 from app.db.models.other_text import DismissedOtherText
 from app.db.models.part import Part, PartUsage
 from app.db.models.user import User
-from app.db.models.work_order import WorkOrderClosure
+from app.db.models.work_order import WorkOrderClosure, WorkOrderClosureRepair
 from app.db.session import SessionLocal, engine
 from app.domain.work_order import ClosureOutcome, OrderStatus
 from app.main import app
@@ -135,6 +135,66 @@ async def test_promover_un_material_a_uno_existente(mundo: Mundo) -> None:
     async with SessionLocal() as session:
         guardado = await session.get(PartUsage, uso.id)
         assert guardado is not None and guardado.part_id == cinta.id
+
+
+# E05-16: una reparación escrita a mano pasa a ser una más de las del cierre. Si el
+# cierre ya tenía esa reparación de la lista, no se repite.
+async def test_promover_una_reparacion_la_suma_a_las_del_cierre(mundo: Mundo) -> None:
+    m = mundo
+    falla = Failure(name="Pérdida de gas")
+    await _seed([falla])
+    soldar = Repair(name="Soldar virola", failure_id=falla.id)
+    cargar = Repair(name="Carga de gas", failure_id=falla.id)
+    await _seed([soldar, cargar])
+    cierres = []
+    for ya_tiene in (soldar, cargar):
+        orden = await _orden(m, OrderStatus.done)
+        closure = WorkOrderClosure(
+            work_order_id=orden.id,
+            closed_by=m.celular.id,
+            idempotency_key=uuid.uuid4(),
+            outcome=ClosureOutcome.done,
+            failure_id=falla.id,
+            repair_other_text="carga de gas",
+        )
+        await _seed([closure])
+        await _seed(
+            [
+                WorkOrderClosureRepair(
+                    closure_id=closure.id, repair_id=ya_tiene.id, created_by=m.celular.id
+                )
+            ]
+        )
+        cierres.append(closure)
+
+    response = await _call(
+        m.admin,
+        "POST",
+        "/admin/other-texts/promote",
+        {"kind": "repair", "text_key": "carga de gas", "target_id": str(cargar.id)},
+    )
+
+    assert response.json() == {"updated": 2}
+    async with SessionLocal() as session:
+        filas = (
+            await session.execute(
+                select(WorkOrderClosureRepair.closure_id, WorkOrderClosureRepair.repair_id)
+                .where(WorkOrderClosureRepair.deleted_at.is_(None))
+                .order_by(WorkOrderClosureRepair.position)
+            )
+        ).all()
+        textos = [
+            (await session.get(WorkOrderClosure, c.id)).repair_other_text  # type: ignore[union-attr]
+            for c in cierres
+        ]
+    assert sorted((str(c), str(r)) for c, r in filas) == sorted(
+        [
+            (str(cierres[0].id), str(soldar.id)),
+            (str(cierres[0].id), str(cargar.id)),
+            (str(cierres[1].id), str(cargar.id)),
+        ]
+    )
+    assert textos == [None, None]
 
 
 # Criterio 3: descartado no se muestra, pero la orden lo conserva.
