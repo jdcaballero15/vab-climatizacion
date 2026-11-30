@@ -166,6 +166,8 @@ class BillingAdminOut(BaseModel):
     """Importes, factura y cobro de una orden cerrada (E04-09 a E04-11)."""
 
     parts_amount: Decimal
+    # Precio de las reparaciones de la lista (E04-16): automático, como los materiales.
+    repairs_amount: Decimal
     labor_amount: Decimal
     charges_amount: Decimal
     total: Decimal

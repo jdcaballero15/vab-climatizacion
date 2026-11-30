@@ -45,4 +45,7 @@ export type WorkshopStage = components["schemas"]["WorkshopStage"];
 export type OrderKind = components["schemas"]["OrderKind"];
 export type OrderMaterials = components["schemas"]["OrderMaterialsAdminOut"];
 export type MaterialLine = components["schemas"]["MaterialLineAdminOut"];
+export type OrderRepairs = components["schemas"]["OrderRepairsAdminOut"];
+export type RepairLine = components["schemas"]["RepairLineAdminOut"];
+export type RepairLineCreate = components["schemas"]["RepairLineCreate"];
 export type MaterialLineCreate = components["schemas"]["MaterialLineCreate"];

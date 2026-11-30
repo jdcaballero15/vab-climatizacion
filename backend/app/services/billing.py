@@ -47,7 +47,7 @@ from app.domain.work_order import (
     OrderStatus,
     WorkOrderEventType,
 )
-from app.services import order_materials, pdf
+from app.services import order_materials, order_repairs, pdf
 from app.services.work_orders import (
     WorkOrderNotFoundError,
     get_work_order,
@@ -257,8 +257,9 @@ async def update_invoice(
 
 
 async def invoice_detail_pdf(session: AsyncSession, invoice_id: uuid.UUID) -> tuple[str, bytes]:
-    """Número y PDF con el detalle de lo facturado: materiales, mano de obra y otros cargos
-    de cada orden. Se arma al pedirlo; con la orden facturada los importes ya no cambian."""
+    """Número y PDF con el detalle de lo facturado: materiales, reparaciones, mano de obra y
+    otros cargos de cada orden. Se arma al pedirlo; con la orden facturada los importes ya no
+    cambian."""
     invoice = await session.scalar(
         select(Invoice).where(Invoice.id == invoice_id, Invoice.deleted_at.is_(None))
     )
@@ -281,6 +282,15 @@ async def invoice_detail_pdf(session: AsyncSession, invoice_id: uuid.UUID) -> tu
                 amount=_money(line.subtotal) if line.subtotal is not None else "-",
             )
             for line in (await order_materials.get_materials(session, order.id)).lines
+        ]
+        lines += [
+            pdf.InvoiceLine(
+                description=line.name,
+                quantity="",
+                unit_price=_money(line.unit_price),
+                amount=_money(line.unit_price),
+            )
+            for line in (await order_repairs.get_repairs(session, order.id)).lines
         ]
         billing = amounts[order.id]
         if billing.labor_amount:
@@ -425,8 +435,9 @@ async def billing_by_order(
             )
         ).all()
     }
-    # Hasta aprobar, el total de materiales sigue la lista: se recalcula al listar.
+    # Hasta aprobar, materiales y reparaciones siguen la lista: se recalculan al listar.
     materials = await order_materials.materials_totals(session, order_ids)
+    repairs = await order_repairs.repairs_totals(session, order_ids)
     out: dict[uuid.UUID, BillingAdminOut] = {}
     for order_id in order_ids:
         parts = materials[order_id]
@@ -437,9 +448,10 @@ async def billing_by_order(
         charges_amount = (charges.get(order_id) or Decimal("0")).quantize(CENTS)
         out[order_id] = BillingAdminOut(
             parts_amount=parts,
+            repairs_amount=repairs[order_id],
             labor_amount=labor_amount,
             charges_amount=charges_amount,
-            total=parts + labor_amount + charges_amount,
+            total=parts + repairs[order_id] + labor_amount + charges_amount,
             updated_by_name=name,
             updated_at=billing.updated_at if billing is not None else None,
             invoice=invoices.get(order_id),

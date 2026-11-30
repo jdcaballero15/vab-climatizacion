@@ -1281,6 +1281,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/orders/{order_id}/repairs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Order Repairs */
+        get: operations["get_order_repairs_admin_orders__order_id__repairs_get"];
+        put?: never;
+        /** Add Repair Line */
+        post: operations["add_repair_line_admin_orders__order_id__repairs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/orders/{order_id}/repairs/{line_id}/removal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove Repair Line */
+        post: operations["remove_repair_line_admin_orders__order_id__repairs__line_id__removal_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/dashboard": {
         parameters: {
             query?: never;
@@ -2206,6 +2241,8 @@ export interface components {
         BillingAdminOut: {
             /** Parts Amount */
             parts_amount: string;
+            /** Repairs Amount */
+            repairs_amount: string;
             /** Labor Amount */
             labor_amount: string;
             /** Charges Amount */
@@ -3898,6 +3935,19 @@ export interface components {
             /** Total */
             total: string;
         };
+        /** OrderRepairsAdminOut */
+        OrderRepairsAdminOut: {
+            /** Approved */
+            approved: boolean;
+            /** Visits */
+            visits: components["schemas"]["RepairVisitAdminOut"][];
+            /** Lines */
+            lines: components["schemas"]["RepairLineAdminOut"][];
+            /** Others */
+            others: components["schemas"]["OtherRepairAdminOut"][];
+            /** Total */
+            total: string;
+        };
         /**
          * OrderSource
          * @enum {string}
@@ -3934,6 +3984,24 @@ export interface components {
             /** Return Reason */
             return_reason: string | null;
             workshop_stage: components["schemas"]["WorkshopStage"] | null;
+        };
+        /**
+         * OtherRepairAdminOut
+         * @description Reparación escrita a mano en "Otro": sin precio, no suma (E02-07 la pasa a la lista).
+         */
+        OtherRepairAdminOut: {
+            /**
+             * Closure Id
+             * Format: uuid
+             */
+            closure_id: string;
+            /**
+             * Visit Closed At
+             * Format: date-time
+             */
+            visit_closed_at: string;
+            /** Text */
+            text: string;
         };
         /** OtherTextOut */
         OtherTextOut: {
@@ -4293,12 +4361,77 @@ export interface components {
              */
             failure_id: string;
         };
+        /** RepairLineAdminOut */
+        RepairLineAdminOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Repair Id
+             * Format: uuid
+             */
+            repair_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Closure Id
+             * Format: uuid
+             */
+            closure_id: string;
+            /**
+             * Visit Closed At
+             * Format: date-time
+             */
+            visit_closed_at: string;
+            /** Unit Price */
+            unit_price: string;
+            /** Added By Name */
+            added_by_name: string;
+        };
+        /** RepairLineCreate */
+        RepairLineCreate: {
+            /**
+             * Closure Id
+             * Format: uuid
+             */
+            closure_id: string;
+            /**
+             * Repair Id
+             * Format: uuid
+             */
+            repair_id: string;
+        };
         /** RepairUpdate */
         RepairUpdate: {
             /** Name */
             name?: string | null;
             /** Is Active */
             is_active?: boolean | null;
+        };
+        /**
+         * RepairVisitAdminOut
+         * @description Una visita con falla: a ella se le pueden agregar reparaciones de esa falla.
+         */
+        RepairVisitAdminOut: {
+            /**
+             * Closure Id
+             * Format: uuid
+             */
+            closure_id: string;
+            /**
+             * Visit Closed At
+             * Format: date-time
+             */
+            visit_closed_at: string;
+            /**
+             * Failure Id
+             * Format: uuid
+             */
+            failure_id: string;
+            /** Failure Name */
+            failure_name: string;
         };
         /**
          * ReturnToCrewCreate
@@ -7925,6 +8058,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrderMaterialsAdminOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_order_repairs_admin_orders__order_id__repairs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderRepairsAdminOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_repair_line_admin_orders__order_id__repairs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepairLineCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderRepairsAdminOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_repair_line_admin_orders__order_id__repairs__line_id__removal_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+                line_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderRepairsAdminOut"];
                 };
             };
             /** @description Validation Error */

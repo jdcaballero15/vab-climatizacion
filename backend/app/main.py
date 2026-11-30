@@ -17,6 +17,7 @@ from app.api import (
     invoices,
     maintenance,
     order_materials,
+    order_repairs,
     other_texts,
     parts,
     repairs,
@@ -58,6 +59,7 @@ def create_app() -> FastAPI:
     app.include_router(equipment.router)
     app.include_router(work_orders.router)
     app.include_router(order_materials.router)
+    app.include_router(order_repairs.router)
     app.include_router(dashboard.router)
     app.include_router(documents.router)
     app.include_router(other_texts.router)
