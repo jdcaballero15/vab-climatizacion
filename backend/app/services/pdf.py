@@ -101,6 +101,8 @@ class InvoiceOrder:
     number: int
     client: str
     site: str
+    # Vacío si la orden no tiene equipo (E04-17).
+    equipment: str
     work: str
     lines: list[InvoiceLine]
     total: str
@@ -241,6 +243,7 @@ def build_invoice_detail(
         pdf.cell(0, 7, _latin(f"Orden N° {order.number}"), new_x="LMARGIN", new_y="NEXT")
         pdf.field("Cliente", order.client)
         pdf.field("Domicilio", order.site)
+        pdf.field("Equipo", order.equipment)
         pdf.field("Trabajo", order.work)
         pdf.set_font("Helvetica", "B", 9)
         for width, header in zip(

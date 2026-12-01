@@ -10,9 +10,10 @@ import pytest
 from httpx import ASGITransport, AsyncClient, Response
 from sqlalchemy import select, text
 
-from app.db.models.catalog import Failure, Repair, RepairPrice, WorkType
+from app.db.models.catalog import EquipmentType, Failure, Repair, RepairPrice, WorkType
 from app.db.models.client import Client, ClientSite
 from app.db.models.crew import Crew
+from app.db.models.equipment import Equipment
 from app.db.models.part import Part, PartPrice, PartUsage
 from app.db.models.user import User, UserRole
 from app.db.models.work_order import WorkOrderClosure, WorkOrderClosureRepair
@@ -727,3 +728,61 @@ async def test_la_factura_omite_reparaciones_en_cero(
     descripciones = [line.description for line in bloque.lines]
     assert "Reparación 1000" in descripciones
     assert "Reparación 0" not in descripciones
+
+
+async def _detalle(
+    m: Mundo, monkeypatch: pytest.MonkeyPatch, *ordenes: Any
+) -> pdf.InvoiceDetailData:
+    factura = (await _facturar(m, *ordenes)).json()
+    detalles: list[pdf.InvoiceDetailData] = []
+    original = pdf.build_invoice_detail
+
+    def capturar(data: pdf.InvoiceDetailData, *args: Any, **kwargs: Any) -> bytes:
+        detalles.append(data)
+        return original(data, *args, **kwargs)
+
+    monkeypatch.setattr(pdf, "build_invoice_detail", capturar)
+    response = await _send(m.admin, "GET", f"/admin/invoices/{factura['id']}/pdf")
+    assert response.status_code == 200
+    return detalles[0]
+
+
+# E04-17: el detalle de la factura dice el equipo de cada orden.
+async def test_la_factura_muestra_el_equipo_de_cada_orden(
+    mundo: Mundo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    m = mundo
+    split = EquipmentType(name="Split")
+    await _seed([split])
+    completo = Equipment(
+        client_site_id=m.sede.id,
+        equipment_type_id=split.id,
+        internal_code="EA0000001",
+        location_note="Habitación 12",
+        brand="Marca Demo",
+        model="X12",
+    )
+    sin_marca = Equipment(
+        client_site_id=m.sede.id,
+        equipment_type_id=split.id,
+        internal_code="EA0000002",
+        location_note="Recepción",
+    )
+    await _seed([completo, sin_marca])
+    ordenes = [await _terminada(m) for _ in range(3)]
+    async with SessionLocal() as session:
+        for orden, equipo in zip(ordenes, (completo, sin_marca, None), strict=True):
+            guardada = await session.get(type(orden), orden.id)
+            assert guardada is not None
+            guardada.equipment_id = equipo.id if equipo else None
+        await session.commit()
+    for orden in ordenes:
+        await _aprobar(m, orden.id)
+
+    detalle = await _detalle(m, monkeypatch, *ordenes)
+
+    assert [bloque.equipment for bloque in detalle.orders] == [
+        "EA0000001 · Split · Habitación 12 · Marca Demo X12",
+        "EA0000002 · Split · Recepción",
+        "",
+    ]
