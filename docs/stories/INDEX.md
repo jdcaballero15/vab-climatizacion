@@ -2,7 +2,7 @@
 
 > Generado por `python3 scripts/validate_stories.py --write-index`. No editar a mano.
 
-**Total: 135 historias.** done: 113, draft: 10, icebox: 12
+**Total: 136 historias.** done: 114, draft: 10, icebox: 12
 
 Leyenda: **Bloq.** = decisión abierta que impide implementarla. **Supone** = decisión con propuesta vigente en la que se apoya.
 
@@ -89,6 +89,7 @@ Leyenda: **Bloq.** = decisión abierta que impide implementarla. **Supone** = de
 | [E04-14](E04-ordenes/E04-14-importes-y-estado-de-cobro-minimo.md) | Importes y estado de cobro de una orden terminada (versión mínima) | Debe | S | done | admin | - | D-004 | E04-08, E00-04 |
 | [E04-15](E04-ordenes/E04-15-totales-de-las-ordenes-cerradas.md) | Totales de las órdenes cerradas | Debería | S | done | admin, owner | - | - | E04-05, E04-14 |
 | [E04-16](E04-ordenes/E04-16-precio-de-las-reparaciones-en-la-orden.md) | Precio de las reparaciones en la orden | Debe | M | done | admin | - | - | E02-12, E05-16, E05-05, E04-11 |
+| [E04-17](E04-ordenes/E04-17-equipo-en-el-detalle-de-la-factura.md) | Equipo de cada orden en el detalle de la factura | Debería | XS | done | admin | - | - | E04-09 |
 
 ## E05 App del técnico
 

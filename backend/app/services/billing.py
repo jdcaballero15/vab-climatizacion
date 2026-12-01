@@ -27,8 +27,9 @@ from app.api.schemas.work_order import (
     PaymentVoid,
 )
 from app.core.config import get_settings
-from app.db.models.catalog import WorkType
+from app.db.models.catalog import EquipmentType, WorkType
 from app.db.models.client import Client, ClientSite
+from app.db.models.equipment import Equipment
 from app.db.models.user import User
 from app.db.models.work_order import (
     Invoice,
@@ -314,6 +315,7 @@ async def invoice_detail_pdf(session: AsyncSession, invoice_id: uuid.UUID) -> tu
                 client=f"{client.name} (N° {client.number})" if client else "",
                 site=(site.label + " · " if site and site.label else "")
                 + (site.address if site else ""),
+                equipment=await _equipment_label(session, order.equipment_id),
                 work=" · ".join(
                     part
                     for part in (work_type.name if work_type else "", order.description)
@@ -333,6 +335,22 @@ async def invoice_detail_pdf(session: AsyncSession, invoice_id: uuid.UUID) -> tu
         pdf.company_header(get_settings()),
     )
     return invoice.number, content
+
+
+async def _equipment_label(session: AsyncSession, equipment_id: uuid.UUID | None) -> str:
+    """Como el selector de equipos de la orden: código, tipo, ubicación y marca y modelo."""
+    equipment = await session.get(Equipment, equipment_id) if equipment_id else None
+    if equipment is None:
+        return ""
+    kind = await session.get(EquipmentType, equipment.equipment_type_id)
+    brand_model = " ".join(part for part in (equipment.brand, equipment.model) if part)
+    parts = (
+        equipment.internal_code,
+        kind.name if kind else "",
+        equipment.location_note,
+        brand_model,
+    )
+    return " · ".join(part for part in parts if part)
 
 
 def _amount_line(description: str, amount: Decimal) -> pdf.InvoiceLine:
