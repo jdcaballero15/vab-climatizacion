@@ -4783,6 +4783,8 @@ export interface components {
             locked_until?: string | null;
             /** Deleted At */
             deleted_at?: string | null;
+            /** Released Crew */
+            released_crew?: string | null;
         };
         /** UserCreate */
         UserCreate: {

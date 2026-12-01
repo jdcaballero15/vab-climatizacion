@@ -2,7 +2,7 @@
 
 > Generado por `python3 scripts/validate_stories.py --write-index`. No editar a mano.
 
-**Total: 134 historias.** done: 112, draft: 10, icebox: 12
+**Total: 135 historias.** done: 113, draft: 10, icebox: 12
 
 Leyenda: **Bloq.** = decisión abierta que impide implementarla. **Supone** = decisión con propuesta vigente en la que se apoya.
 
@@ -34,6 +34,7 @@ Leyenda: **Bloq.** = decisión abierta que impide implementarla. **Supone** = de
 | [E01-06](E01-acceso/E01-06-bloqueo-temporal-por-intentos-fallidos.md) | Bloqueo temporal por intentos fallidos | Debería | S | done | admin, technician, owner | - | - | E01-01 |
 | [E01-07](E01-acceso/E01-07-mantener-la-sesion-al-recargar-o-reabrir.md) | Mantener la sesión al recargar o reabrir | Debe | M | done | admin, technician, owner | - | - | E01-02 |
 | [E01-08](E01-acceso/E01-08-reactivar-un-usuario-dado-de-baja.md) | Reactivar un usuario dado de baja | Debería | S | done | admin, owner | - | - | E01-03 |
+| [E01-09](E01-acceso/E01-09-cambiar-el-rol-de-un-usuario.md) | Cambiar el rol de un usuario | Debe | S | done | admin, owner | - | - | E01-03, E02-09 |
 
 ## E02 Catálogos
 

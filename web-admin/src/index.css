@@ -826,6 +826,16 @@ label {
   font-size: 0.8125rem;
 }
 
+/* Escuadrilla que quedó sin usuario al cambiar un rol (E01-09). */
+.users__notice {
+  margin: 0.5rem 0;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--radius-sm);
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 0.8125rem;
+}
+
 .users__table {
   width: 100%;
   border-collapse: separate;

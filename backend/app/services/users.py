@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.schemas.user import UserCreate, UserUpdate
 from app.core.security import generate_temporary_password, hash_password
 from app.db.models.user import User, UserRole
+from app.db.repositories.crew import CrewRepository
 from app.db.repositories.refresh_token import RefreshTokenRepository
 from app.db.repositories.user import UserRepository
 
@@ -17,6 +18,14 @@ class EmailAlreadyExistsError(Exception):
 
 class UserNotFoundError(Exception):
     """No existe un usuario activo con ese id."""
+
+
+class OwnRoleChangeError(Exception):
+    """Nadie cambia su propio rol: podría quitarse el acceso a sí mismo (E01-09)."""
+
+
+class LastAdminError(Exception):
+    """Siempre queda al menos un usuario de Administración activo (E01-09)."""
 
 
 class AdminAlreadyExistsError(Exception):
@@ -61,15 +70,34 @@ async def get_user(session: AsyncSession, user_id: uuid.UUID) -> User:
     return user
 
 
-async def update_user(session: AsyncSession, user_id: uuid.UUID, data: UserUpdate) -> User:
+async def update_user(
+    session: AsyncSession, user_id: uuid.UUID, data: UserUpdate, actor: User
+) -> tuple[User, str | None]:
+    """Devuelve el usuario y, si dejó de ser técnico, la escuadrilla que quedó sin usuario."""
     user = await get_user(session, user_id)
+    released_crew: str | None = None
+    if data.role is not None and data.role != user.role:
+        if user.id == actor.id:
+            raise OwnRoleChangeError
+        if user.role == UserRole.admin and await _active_admins(session) <= 1:
+            raise LastAdminError
+        # Una escuadrilla solo tiene de usuario a un técnico (E02-09).
+        if user.role == UserRole.technician:
+            crew = await CrewRepository(session).get_by_app_user(user.id)
+            if crew is not None:
+                crew.app_user_id = None
+                released_crew = crew.name
+        user.role = data.role
     if data.full_name is not None:
         user.full_name = data.full_name
-    if data.role is not None:
-        user.role = data.role
     await session.commit()
     await session.refresh(user)
-    return user
+    return user, released_crew
+
+
+async def _active_admins(session: AsyncSession) -> int:
+    users = await UserRepository(session).list_by_name()
+    return sum(1 for user in users if user.role == UserRole.admin and user.is_active)
 
 
 async def deactivate_user(session: AsyncSession, user_id: uuid.UUID) -> None:

@@ -5,6 +5,7 @@ import { ResetPasswordPanel } from "./ResetPasswordPanel";
 import type { UserRole } from "./types";
 import {
   EmailAlreadyExistsError,
+  useChangeRole,
   useCreateUser,
   useDeactivateUser,
   useDeactivatedUsers,
@@ -41,6 +42,7 @@ export function UsersPage() {
   const unlockUser = useUnlockUser();
   const deactivated = useDeactivatedUsers();
   const reactivateUser = useReactivateUser();
+  const changeRole = useChangeRole();
   const [resetting, setResetting] = useState<string | null>(null);
 
   const [fullName, setFullName] = useState("");
@@ -135,6 +137,17 @@ export function UsersPage() {
       {users.isLoading && <p>Cargando usuarios…</p>}
       {users.isError && <p role="alert">No se pudieron cargar los usuarios.</p>}
 
+      {changeRole.isError && (
+        <p className="users__error" role="alert">
+          {changeRole.error.message}
+        </p>
+      )}
+      {changeRole.data?.released_crew && (
+        <p className="users__notice" role="status">
+          {changeRole.data.released_crew} quedó sin usuario: asignale otro en Escuadrillas.
+        </p>
+      )}
+
       {users.data && (
         <table className="users__table" aria-label="Usuarios activos">
           <thead>
@@ -152,7 +165,28 @@ export function UsersPage() {
                   <td>{user.full_name}</td>
                   <td>{user.email}</td>
                   <td>
-                    {ROLE_LABELS[user.role]}
+                    {/* El propio rol no se cambia: podría quitarse el acceso (E01-09). */}
+                    {user.id === session?.user.id ? (
+                      ROLE_LABELS[user.role]
+                    ) : (
+                      <select
+                        aria-label={`Rol de ${user.full_name}`}
+                        value={user.role}
+                        disabled={changeRole.isPending}
+                        onChange={(event) =>
+                          changeRole.mutate({
+                            userId: user.id,
+                            role: event.target.value as UserRole,
+                          })
+                        }
+                      >
+                        {Object.entries(ROLE_LABELS).map(([value, label]) => (
+                          <option key={value} value={value}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                     {user.locked_until && (
                       <span className="badge badge--danger">
                         Bloqueado hasta las {formatTime(user.locked_until)}

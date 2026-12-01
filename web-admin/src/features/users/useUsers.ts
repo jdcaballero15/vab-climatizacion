@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "../../api/client";
-import type { PasswordReset, UserAdmin, UserCreate } from "./types";
+import type { PasswordReset, UserAdmin, UserCreate, UserRole } from "./types";
 
 const USERS_KEY = ["users"] as const;
 // Cuelga de USERS_KEY: dar de baja o reactivar recarga las dos listas.
@@ -50,6 +50,33 @@ export function useCreateUser() {
       return data;
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: USERS_KEY }),
+  });
+}
+
+const ROLE_CONFLICTS: Record<string, string> = {
+  cannot_change_own_role: "No podés cambiar tu propio rol.",
+  last_admin: "Tiene que quedar al menos un usuario de Administración.",
+};
+
+/**
+ * Cambia el rol (E01-09). Si deja de ser técnico, la respuesta trae la escuadrilla que
+ * quedó sin usuario (`released_crew`).
+ */
+export function useChangeRole() {
+  const queryClient = useQueryClient();
+  return useMutation<UserAdmin, Error, { userId: string; role: UserRole }>({
+    mutationFn: async ({ userId, role }) => {
+      const { data, error } = await api.PATCH("/admin/users/{user_id}", {
+        params: { path: { user_id: userId } },
+        body: { role },
+      });
+      if (error || !data) {
+        const code = (error as { detail?: { code?: string } } | undefined)?.detail?.code;
+        throw new Error(ROLE_CONFLICTS[code ?? ""] ?? "No se pudo cambiar el rol. Probá de nuevo.");
+      }
+      return data;
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: USERS_KEY }),
   });
 }
 

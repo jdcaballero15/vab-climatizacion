@@ -79,12 +79,21 @@ async def get_user(user_id: uuid.UUID, session: SessionDep, _: AdminOrOwner) -> 
 
 @router.patch("/{user_id}", response_model=UserAdminOut)
 async def update_user(
-    user_id: uuid.UUID, payload: UserUpdate, session: SessionDep, _: AdminOrOwner
-) -> User:
+    user_id: uuid.UUID, payload: UserUpdate, session: SessionDep, actor: AdminOrOwner
+) -> UserAdminOut:
     try:
-        return await users_service.update_user(session, user_id, payload)
+        user, released_crew = await users_service.update_user(session, user_id, payload, actor)
     except users_service.UserNotFoundError:
         raise _not_found() from None
+    except users_service.OwnRoleChangeError:
+        raise _conflict("cannot_change_own_role", "No podés cambiar tu propio rol.") from None
+    except users_service.LastAdminError:
+        raise _conflict(
+            "last_admin", "Tiene que quedar al menos un usuario de Administración."
+        ) from None
+    out = await _with_lock(session, user)
+    out.released_crew = released_crew
+    return out
 
 
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -106,6 +115,12 @@ async def reset_password(
     # La temporal se muestra una sola vez: que ningún intermediario la guarde.
     response.headers["Cache-Control"] = "no-store"
     return PasswordResetOut(temporary_password=temporary)
+
+
+def _conflict(code: str, message: str) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT, detail={"code": code, "message": message}
+    )
 
 
 def _not_found() -> HTTPException:

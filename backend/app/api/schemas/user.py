@@ -31,6 +31,8 @@ class UserAdminOut(BaseModel):
     locked_until: datetime | None = None
     # Fecha de baja (E01-08): solo la tienen los que aparecen en la lista de dados de baja.
     deleted_at: datetime | None = None
+    # Al dejar de ser técnico (E01-09): la escuadrilla que quedó sin usuario.
+    released_crew: str | None = None
 
 
 class PasswordResetOut(BaseModel):
