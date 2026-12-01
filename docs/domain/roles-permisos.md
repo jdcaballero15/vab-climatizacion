@@ -37,5 +37,6 @@
 3. Las personas de campo (técnicos) no tienen usuario: figuran en una lista y se tildan al cerrar cada orden (D-013).
 4. Qué ve la escuadrilla de su orden: cliente, dirección, equipo, tarea, instrucciones y los catálogos para cerrar. Nada más.
 5. Cada acción sensible queda en la auditoría con usuario y fecha.
+6. El rol se cambia desde Usuarios (E01-09): nadie cambia el propio, siempre queda al menos un usuario de Administración activo, y el celular de una escuadrilla que deja de ser técnico suelta la escuadrilla.
 
 *Matriz propuesta. Validar con negocio, en especial los permisos de Dirección y las dos personas de administración (¿mismos permisos?).*

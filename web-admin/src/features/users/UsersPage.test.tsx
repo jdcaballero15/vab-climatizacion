@@ -163,4 +163,64 @@ describe("UsersPage", () => {
     const activos = screen.getByRole("table", { name: "Usuarios activos" });
     expect(within(activos).getByRole("cell", { name: "beto@ot-demo.com" })).toBeInTheDocument();
   });
+
+  // E01-09: cambiar el rol desde la fila.
+  const TECNICO: UserAdmin = {
+    id: "u2",
+    email: "norte@ot-demo.com",
+    full_name: "Celular Norte",
+    role: "technician",
+    is_active: true,
+    must_change_password: false,
+  };
+
+  function stubRoleChange(response: Response) {
+    const patches: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (request: Request) => {
+        if (request.method === "PATCH") {
+          patches.push({ path: new URL(request.url).pathname, body: await request.json() });
+          return response;
+        }
+        return json(new URL(request.url).pathname.endsWith("/deactivated") ? [] : [TECNICO]);
+      }),
+    );
+    return patches;
+  }
+
+  it("cambia el rol de un usuario al elegirlo", async () => {
+    const patches = stubRoleChange(json({ ...TECNICO, role: "owner", released_crew: null }));
+    renderUsers();
+
+    await userEvent.selectOptions(await screen.findByLabelText("Rol de Celular Norte"), "owner");
+
+    await vi.waitFor(() =>
+      expect(patches).toEqual([{ path: "/api/admin/users/u2", body: { role: "owner" } }]),
+    );
+  });
+
+  it("avisa qué escuadrilla quedó sin usuario", async () => {
+    stubRoleChange(json({ ...TECNICO, role: "admin", released_crew: "Escuadrilla Norte" }));
+    renderUsers();
+
+    await userEvent.selectOptions(await screen.findByLabelText("Rol de Celular Norte"), "admin");
+
+    expect(
+      await screen.findByText(
+        "Escuadrilla Norte quedó sin usuario: asignale otro en Escuadrillas.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("explica por qué no se pudo cambiar el rol", async () => {
+    stubRoleChange(json({ detail: { code: "last_admin", message: "x" } }, 409));
+    renderUsers();
+
+    await userEvent.selectOptions(await screen.findByLabelText("Rol de Celular Norte"), "owner");
+
+    expect(
+      await screen.findByText("Tiene que quedar al menos un usuario de Administración."),
+    ).toBeInTheDocument();
+  });
 });

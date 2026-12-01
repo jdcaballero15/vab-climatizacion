@@ -15407,6 +15407,17 @@
               }
             ],
             "title": "Deleted At"
+          },
+          "released_crew": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Released Crew"
           }
         },
         "type": "object",
