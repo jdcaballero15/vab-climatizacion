@@ -1,3 +1,5 @@
+import type { MaintenanceKind } from "./types";
+
 export function everyText(months: number): string {
   return months === 1 ? "Todos los meses" : `Cada ${months} meses`;
 }
@@ -9,3 +11,11 @@ export const SKIP_REASONS: Record<string, string> = {
   equipment_deleted: "el equipo o el cliente está dado de baja",
   work_type_inactive: "el tipo de trabajo está desactivado",
 };
+
+// E07-10: cada tipo tiene su checklist.
+export const KIND_LABELS: Record<MaintenanceKind, string> = {
+  preventive: "Preventivo",
+  annual: "Anual",
+};
+
+export const KINDS: MaintenanceKind[] = ["preventive", "annual"];

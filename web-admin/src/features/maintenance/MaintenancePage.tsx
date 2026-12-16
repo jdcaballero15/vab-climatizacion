@@ -5,7 +5,7 @@ import { PageHeader } from "../../app/PageHeader";
 import { businessToday, formatDay, ORDER_STATUS_LABELS } from "../orders/labels";
 import { ChecklistEditor } from "./ChecklistEditor";
 import { MonthProgress } from "./MonthProgress";
-import { everyText, SKIP_REASONS } from "./labels";
+import { everyText, KIND_LABELS, SKIP_REASONS } from "./labels";
 import { PlanForm } from "./PlanForm";
 import type { MaintenancePlan, MaintenanceRun } from "./types";
 import { usePlans, useRunMaintenance, useUpdatePlan } from "./useMaintenance";
@@ -82,6 +82,7 @@ export function MaintenancePage() {
             <thead>
               <tr>
                 <th>Cliente y equipo</th>
+                <th>Tipo</th>
                 <th>Frecuencia</th>
                 <th>Próxima visita</th>
                 <th>Escuadrilla</th>
@@ -153,6 +154,7 @@ function PlanRow({
         <br />
         {name} · {plan.equipment.equipment_type_name} · {plan.equipment.location_note}
       </td>
+      <td>{KIND_LABELS[plan.kind]}</td>
       <td>{everyText(plan.every_months)}</td>
       <td>
         {plan.active ? formatDay(plan.next_due_on) : "Terminado"}

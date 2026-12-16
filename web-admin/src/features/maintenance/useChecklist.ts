@@ -2,17 +2,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "../../api/client";
 import { catalogSaveError } from "../catalogs/errors";
-import type { CheckStep, CheckStepUpdate } from "./types";
+import type { CheckStep, CheckStepUpdate, MaintenanceKind } from "./types";
 
 const STEPS_KEY = ["maintenance-check-steps"] as const;
 
-/** Pasos del checklist único de mantenimiento, en orden (E07-01). */
-export function useCheckSteps(includeInactive: boolean) {
+/** Pasos del checklist de un tipo de mantenimiento, en orden (E07-01 y E07-10). */
+export function useCheckSteps(kind: MaintenanceKind, includeInactive: boolean) {
   return useQuery<CheckStep[]>({
-    queryKey: [...STEPS_KEY, { includeInactive }],
+    queryKey: [...STEPS_KEY, { kind, includeInactive }],
     queryFn: async () => {
       const { data, error } = await api.GET("/admin/maintenance/check-steps", {
-        params: { query: { include_inactive: includeInactive } },
+        params: { query: { kind, include_inactive: includeInactive } },
       });
       if (error || !data) {
         throw new Error("no se pudo cargar el checklist");
@@ -22,12 +22,12 @@ export function useCheckSteps(includeInactive: boolean) {
   });
 }
 
-export function useCreateCheckStep() {
+export function useCreateCheckStep(kind: MaintenanceKind) {
   const queryClient = useQueryClient();
   return useMutation<CheckStep, Error, string>({
     mutationFn: async (name) => {
       const { data, error, response } = await api.POST("/admin/maintenance/check-steps", {
-        body: { name },
+        body: { name, kind },
       });
       if (error || !data) {
         throw catalogSaveError(response?.status, "no se pudo agregar el paso");
@@ -55,13 +55,13 @@ export function useUpdateCheckStep(stepId: string) {
   });
 }
 
-/** El orden nuevo de los pasos activos: todos, como se ven en la lista. */
-export function useReorderCheckSteps() {
+/** El orden nuevo de los pasos activos de un tipo: todos, como se ven en la lista. */
+export function useReorderCheckSteps(kind: MaintenanceKind) {
   const queryClient = useQueryClient();
   return useMutation<CheckStep[], Error, string[]>({
     mutationFn: async (stepIds) => {
       const { data, error } = await api.PUT("/admin/maintenance/check-steps/order", {
-        body: { step_ids: stepIds },
+        body: { step_ids: stepIds, kind },
       });
       if (error || !data) {
         const detail = (error as { detail?: { message?: unknown } } | undefined)?.detail;
