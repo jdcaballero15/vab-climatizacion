@@ -23,11 +23,13 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampedBase
+from app.db.models.maintenance import MAINTENANCE_KIND
 from app.domain.work_order import (
     CancelReason,
     CheckResult,
     ClosureOutcome,
     EquipmentCondition,
+    MaintenanceKind,
     NoSignatureReason,
     NotDoneReason,
     OrderChannel,
@@ -114,6 +116,10 @@ class WorkOrder(TimestampedBase):
         ForeignKey("maintenance_plan.id"), nullable=True
     )
     maintenance_due_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # Estampado al generar (E07-10): cambiar el tipo del plan no toca las órdenes generadas.
+    maintenance_kind: Mapped[MaintenanceKind | None] = mapped_column(
+        MAINTENANCE_KIND, nullable=True
+    )
     # La orden de la que nació, si se abrió desde un cierre (E04-13).
     source_order_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("work_order.id"), nullable=True, index=True

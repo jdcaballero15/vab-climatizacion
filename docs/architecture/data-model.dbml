@@ -116,6 +116,11 @@ Enum maintenance_frequency {
   annual
 }
 
+Enum maintenance_kind {
+  preventive
+  annual
+}
+
 Enum check_result {
   ok
   not_ok
@@ -288,6 +293,7 @@ Table work_order {
   maintenance_plan_id uuid [ref: > maintenance_plan.id, note: 'Plan que generó la orden (E07-04)']
   source_order_id uuid [ref: > work_order.id, note: 'De reparación abierta desde el cierre de esta orden (E04-13)']
   maintenance_due_on date [note: 'Día de la visita del plan. Único junto con maintenance_plan_id: generar dos veces no duplica. CHECK: los dos nulos o los dos con valor']
+  maintenance_kind maintenance_kind [note: 'E07-10: tipo del plan al generar la orden; nulo fuera de mantenimiento']
 }
 
 Table work_order_event {
@@ -535,7 +541,8 @@ Table stock_movement {
 
 Table maintenance_check_step {
   id uuid [pk]
-  name varchar [not null, note: 'Único sin distinguir mayúsculas']
+  kind maintenance_kind [not null, default: 'preventive', note: 'E07-10: una lista por tipo']
+  name varchar [not null, note: 'Único por tipo sin distinguir mayúsculas']
   position int [not null]
   is_active boolean [not null, note: 'Quitar un paso lo desactiva (E07-01)']
 
@@ -556,8 +563,9 @@ Table work_order_check_item {
 
 Table maintenance_plan {
   id uuid [pk]
-  equipment_id uuid [ref: > equipment.id, not null, note: 'Un equipo en un solo plan activo (índice parcial sin fin + control del servicio)']
+  equipment_id uuid [ref: > equipment.id, not null, note: 'Un equipo en un solo plan activo de cada tipo (índice parcial sin fin + control del servicio)']
   work_type_id uuid [ref: > work_type.id, not null]
+  kind maintenance_kind [not null, default: 'preventive', note: 'E07-10: preventivo o anual']
   crew_id uuid [ref: > crew.id, note: 'Escuadrilla que suele ir: viene elegida al asignar']
   every_months int [not null, note: 'CHECK 1 a 24']
   next_due_on date [not null, note: 'Próxima visita. Una semana antes se genera la orden y se corre every_months meses']

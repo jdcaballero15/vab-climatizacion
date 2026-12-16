@@ -101,6 +101,13 @@ class EquipmentCondition(StrEnum):
     not_working = "not_working"
 
 
+class MaintenanceKind(StrEnum):
+    """Tipo de mantenimiento (E07-10): cada uno tiene su propio checklist."""
+
+    preventive = "preventive"
+    annual = "annual"
+
+
 class CheckResult(StrEnum):
     """Resultado de un paso del checklist de mantenimiento (E07-06)."""
 
