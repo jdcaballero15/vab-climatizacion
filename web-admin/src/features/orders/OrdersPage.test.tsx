@@ -748,7 +748,12 @@ describe("OrdersPage", () => {
               pendingPage([
                 {
                   ...PENDIENTE,
-                  maintenance: { due_on: "2099-01-15", every_months: 3, crew_id: "c1" },
+                  maintenance: {
+                    due_on: "2099-01-15",
+                    every_months: 12,
+                    crew_id: "c1",
+                    kind: "annual",
+                  },
                 },
               ]),
             )
@@ -756,7 +761,10 @@ describe("OrdersPage", () => {
       );
       renderOrders();
 
-      expect(await screen.findByText("Mantenimiento · para el 15/01/2099")).toBeInTheDocument();
+      // E07-10: con su tipo.
+      expect(
+        await screen.findByText("Mantenimiento anual · para el 15/01/2099"),
+      ).toBeInTheDocument();
       const form = await abrirAsignar(user);
       await waitFor(() => expect(within(form).getByLabelText("Escuadrilla")).toHaveValue("c1"));
       expect(within(form).getByLabelText("Fecha prevista")).toHaveValue("2099-01-15");

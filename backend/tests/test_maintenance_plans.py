@@ -339,7 +339,11 @@ async def test_genera_la_orden_de_la_visita_de_la_semana(mundo: Mundo) -> None:
         "due_on": visita.isoformat(),
         "every_months": 3,
         "crew_id": str(m.escuadrilla.id),
+        "kind": "preventive",
     }
+    # E07-10: el detalle dice de qué tipo es.
+    response = await _get(m.admin, f"/admin/orders/{orden.id}")
+    assert response.json()["maintenance_kind"] == "preventive"
     # Y el plan muestra su orden abierta.
     response = await _get(m.admin, PLANS_URL)
     assert response.json()[0]["open_order"] == {

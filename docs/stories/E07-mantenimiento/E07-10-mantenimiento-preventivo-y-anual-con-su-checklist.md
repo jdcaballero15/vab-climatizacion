@@ -48,3 +48,4 @@ Decisión de Gonza (2026-12-16), cambia lo acordado en E07-01 (checklist único)
 - Migración `61bf3bd380c4`: enum `maintenance_kind`, columnas, índices nuevos y copia de los pasos activos al anual. El downgrade borra los pasos anuales (las órdenes conservan el nombre en su copia) y falla si un equipo tiene un plan abierto de cada tipo: hay que terminar uno antes.
 - `work_order.maintenance_kind` se estampa al generar; `ClosureOptionsTechnicianOut.maintenance_kind` lo lleva a la PWA (no es un dato sensible).
 - Web-admin: selector "Tipo de mantenimiento" en el plan (al elegir Anual sin haber tocado la frecuencia propone cada 12 meses), columna "Tipo" en el listado y pestañas Preventivo / Anual en Checklist.
+- La oficina ve el tipo en la orden: renglón "Mantenimiento: Preventivo / Anual" en el detalle (`WorkOrderDetailAdminOut.maintenance_kind`) y "Mantenimiento anual · para el ..." en la tarjeta de la lista (`OrderMaintenanceOut.kind`).

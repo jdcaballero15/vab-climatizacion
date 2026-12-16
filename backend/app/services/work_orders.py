@@ -317,6 +317,7 @@ async def get_detail(session: AsyncSession, order_id: uuid.UUID) -> WorkOrderDet
         number=order.number,
         kind=order.kind,
         workshop_stage=order.workshop_stage,
+        maintenance_kind=order.maintenance_kind,
         status=order.status,
         # Del evento de creación (ADR 0005), no de la columna técnica created_at.
         created_at=await repository.created_at(order.id) or order.created_at,
@@ -460,7 +461,10 @@ def _maintenance_out(
     if plan is None or order.maintenance_due_on is None:
         return None
     return OrderMaintenanceOut(
-        due_on=order.maintenance_due_on, every_months=plan.every_months, crew_id=plan.crew_id
+        due_on=order.maintenance_due_on,
+        every_months=plan.every_months,
+        crew_id=plan.crew_id,
+        kind=order.maintenance_kind or plan.kind,
     )
 
 

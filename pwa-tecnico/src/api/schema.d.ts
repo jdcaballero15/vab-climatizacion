@@ -3939,6 +3939,7 @@ export interface components {
             every_months: number;
             /** Crew Id */
             crew_id: string | null;
+            kind: components["schemas"]["MaintenanceKind"];
         };
         /** OrderMaterialsAdminOut */
         OrderMaterialsAdminOut: {
@@ -4959,6 +4960,7 @@ export interface components {
             number: number;
             kind: components["schemas"]["OrderKind"];
             workshop_stage: components["schemas"]["WorkshopStage"] | null;
+            maintenance_kind?: components["schemas"]["MaintenanceKind"] | null;
             status: components["schemas"]["OrderStatus"];
             /**
              * Created At

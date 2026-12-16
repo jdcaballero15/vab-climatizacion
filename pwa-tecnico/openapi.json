@@ -13375,13 +13375,17 @@
               }
             ],
             "title": "Crew Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MaintenanceKind"
           }
         },
         "type": "object",
         "required": [
           "due_on",
           "every_months",
-          "crew_id"
+          "crew_id",
+          "kind"
         ],
         "title": "OrderMaintenanceOut",
         "description": "De una orden generada por un plan (E07-04): para cuándo es la visita y la\nescuadrilla que suele ir, que viene elegida al asignar."
@@ -15890,6 +15894,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/WorkshopStage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maintenance_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MaintenanceKind"
               },
               {
                 "type": "null"
