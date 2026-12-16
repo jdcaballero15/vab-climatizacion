@@ -23,6 +23,8 @@ assumes: []
 
 Decisión de Gonza (2026-11-03): **un checklist único** para todo mantenimiento, editable por la oficina. Sin plantillas por frecuencia ni por tipo de equipo. Cada paso se marca OK o No OK (E07-06); las mediciones con rango (E99-09) quedan para más adelante. Como el cliente todavía no pasó su checklist real, se arranca con 6 pasos típicos que la oficina corrige.
 
+Actualización (2026-12-16): E07-10 separa el checklist en dos, Preventivo y Anual, uno por tipo de plan.
+
 ## Criterios de aceptación
 
 1. **Dado:** administración. **Cuando:** agrega un paso. **Entonces:** va al final de la lista y entra en las órdenes que se generen desde ese momento.
