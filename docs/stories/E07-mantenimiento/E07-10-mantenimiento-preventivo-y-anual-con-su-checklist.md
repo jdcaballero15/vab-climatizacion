@@ -42,8 +42,8 @@ Decisión de Gonza (2026-12-16), cambia lo acordado en E07-01 (checklist único)
 
 - Enum `maintenance_kind` (`preventive`, `annual`) con columna `kind` en `maintenance_plan` y en `maintenance_check_step` (default `preventive`).
 - Índice único de plan abierto pasa a `(equipment_id, kind)`; `equipment_has_active_plan` filtra por tipo. Índice único de paso pasa a `(kind, lower(name))`.
-- API: `kind` en alta, edición y salida de planes; los endpoints de `check-steps` reciben `kind` (query en listado y reorden, campo en alta). Sin `kind` se asume `preventive`, para no romper clientes viejos.
-- `copy_to_order` recibe el tipo del plan. La orden expone el tipo para el título en la PWA.
+- API: `kind` en alta, edición y salida de planes; los endpoints de `check-steps` reciben `kind` (query en el listado, campo en alta y reorden). Sin `kind` se asume `preventive`, para no romper clientes viejos.
+- `copy_to_order` copia la lista del tipo estampado en la orden.
 - Si el cliente pasa los checklists reales, se cargan aparte; la copia del Anual es provisoria.
 - Migración `61bf3bd380c4`: enum `maintenance_kind`, columnas, índices nuevos y copia de los pasos activos al anual. El downgrade borra los pasos anuales (las órdenes conservan el nombre en su copia) y falla si un equipo tiene un plan abierto de cada tipo: hay que terminar uno antes.
 - `work_order.maintenance_kind` se estampa al generar; `ClosureOptionsTechnicianOut.maintenance_kind` lo lleva a la PWA (no es un dato sensible).
