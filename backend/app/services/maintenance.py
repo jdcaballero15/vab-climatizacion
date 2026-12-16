@@ -35,7 +35,12 @@ from app.db.repositories.crew import CrewRepository
 from app.db.repositories.equipment import EquipmentRepository
 from app.db.repositories.maintenance import MaintenancePlanRepository, PlanRow
 from app.db.repositories.work_order import WorkOrderRepository
-from app.domain.work_order import OrderSource, OrderStatus, WorkOrderEventType
+from app.domain.work_order import (
+    MaintenanceKind,
+    OrderSource,
+    OrderStatus,
+    WorkOrderEventType,
+)
 from app.services import catalog as catalog_service
 from app.services import maintenance_checklist
 
@@ -70,6 +75,9 @@ def add_months(day: date, months: int) -> date:
     month_index = day.month - 1 + months
     year, month = day.year + month_index // 12, month_index % 12 + 1
     return date(year, month, min(day.day, calendar.monthrange(year, month)[1]))
+
+
+KIND_TEXT = {MaintenanceKind.preventive: "preventivo", MaintenanceKind.annual: "anual"}
 
 
 def every_text(months: int) -> str:
@@ -307,6 +315,7 @@ async def _generate(session: AsyncSession, visit: _Visit) -> WorkOrder | None:
         description=plan.notes,
         maintenance_plan_id=plan.id,
         maintenance_due_on=plan.next_due_on,
+        maintenance_kind=plan.kind,
     )
     try:
         async with session.begin_nested():
@@ -320,7 +329,10 @@ async def _generate(session: AsyncSession, visit: _Visit) -> WorkOrder | None:
             work_order_id=order.id,
             event_type=WorkOrderEventType.created,
             to_status=OrderStatus.pending,
-            note=f"Generada por el plan de mantenimiento ({every_text(plan.every_months)}).",
+            note=(
+                f"Generada por el plan de mantenimiento {KIND_TEXT[plan.kind]} "
+                f"({every_text(plan.every_months)})."
+            ),
         )
     )
     await session.flush()

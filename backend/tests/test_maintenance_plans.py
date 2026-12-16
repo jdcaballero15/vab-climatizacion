@@ -22,7 +22,7 @@ from app.db.models.maintenance import MaintenanceCheckStep, MaintenancePlan
 from app.db.models.user import User, UserRole
 from app.db.models.work_order import WorkOrder, WorkOrderCheckItem, WorkOrderEvent
 from app.db.session import SessionLocal, engine
-from app.domain.work_order import OrderSource, OrderStatus, WorkOrderEventType
+from app.domain.work_order import MaintenanceKind, OrderSource, OrderStatus, WorkOrderEventType
 from app.services.maintenance import add_months
 from tests.factories import make_user
 from tests.test_work_order_reassignment_admin import HOY, _auth, _client, _get, _post, _seed
@@ -324,7 +324,8 @@ async def test_genera_la_orden_de_la_visita_de_la_semana(mundo: Mundo) -> None:
             select(WorkOrderEvent).where(WorkOrderEvent.work_order_id == orden.id)
         )
     assert evento.event_type == WorkOrderEventType.created
-    assert evento.note == "Generada por el plan de mantenimiento (cada 3 meses)."
+    assert evento.note == "Generada por el plan de mantenimiento preventivo (cada 3 meses)."
+    assert orden.maintenance_kind == MaintenanceKind.preventive
     # La próxima visita se corre los meses del plan.
     assert (await _plan_guardado(plan["id"])).next_due_on == add_months(visita, 3)
 

@@ -87,10 +87,9 @@ async def reorder_steps(
 
 
 async def copy_to_order(session: AsyncSession, order: WorkOrder) -> None:
-    """Copia los pasos activos a la orden recién generada (E07-01, criterio 3)."""
-    steps = await CheckStepRepository(session).list_by_status(
-        MaintenanceKind.preventive, include_inactive=False
-    )
+    """Copia los pasos activos del tipo de la orden recién generada (E07-01 y E07-10)."""
+    kind = order.maintenance_kind or MaintenanceKind.preventive
+    steps = await CheckStepRepository(session).list_by_status(kind, include_inactive=False)
     session.add_all(
         [
             WorkOrderCheckItem(
