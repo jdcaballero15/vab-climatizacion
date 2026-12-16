@@ -167,6 +167,8 @@ describe("MaintenancePage", () => {
     stubApi();
     renderPage();
 
+    // E07-10: la página abarca preventivo y anual.
+    expect(screen.getByRole("heading", { level: 2, name: "Mantenimiento" })).toBeInTheDocument();
     const tabla = await screen.findByRole("table", { name: "Planes de mantenimiento" });
     const [, primera, segunda] = within(tabla).getAllByRole("row");
     expect(primera).toHaveTextContent("Hotel Ficticio");

@@ -27,7 +27,7 @@ export function MaintenancePage() {
     <section className="catalog">
       <PageHeader
         eyebrow="Abonos"
-        title="Mantenimiento preventivo"
+        title="Mantenimiento"
         subtitle={
           "Cada equipo abonado tiene su plan: cada cuántos meses se visita y cuándo toca la " +
           "próxima. Una semana antes se genera la orden en Pendientes y se asigna como cualquier otra."
