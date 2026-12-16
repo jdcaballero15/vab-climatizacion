@@ -172,6 +172,8 @@ async def test_crear_un_plan(mundo: Mundo) -> None:
     assert body["work_type"] == {"id": str(m.service.id), "name": "Service"}
     assert body["crew"] == {"id": str(m.escuadrilla.id), "name": "Escuadrilla 1"}
     assert (body["every_months"], body["notes"]) == (3, "Llevar escalera")
+    # E07-10: sin tipo, es preventivo.
+    assert body["kind"] == "preventive"
     assert (body["active"], body["ends_on"], body["open_order"]) == (True, None, None)
 
 
@@ -181,6 +183,30 @@ async def test_un_equipo_no_entra_en_dos_planes_activos(mundo: Mundo) -> None:
     await _crear(m)
 
     response = await _post(m.admin, PLANS_URL, _plan(m, every_months=6))
+
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "equipment_already_in_plan"
+
+
+# E07-10 criterio 2: un plan activo de cada tipo por equipo.
+async def test_un_equipo_puede_tener_un_plan_de_cada_tipo(mundo: Mundo) -> None:
+    m = mundo
+    await _crear(m)
+
+    anual = await _crear(m, kind="annual", every_months=12)
+
+    assert (anual["kind"], anual["active"]) == ("annual", True)
+    response = await _post(m.admin, PLANS_URL, _plan(m, kind="annual", every_months=12))
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "equipment_already_in_plan"
+
+
+async def test_cambiar_el_tipo_choca_con_el_plan_del_otro_tipo(mundo: Mundo) -> None:
+    m = mundo
+    preventivo = await _crear(m)
+    await _crear(m, kind="annual", every_months=12)
+
+    response = await _patch(m.admin, f"{PLANS_URL}/{preventivo['id']}", {"kind": "annual"})
 
     assert response.status_code == 409
     assert response.json()["detail"]["code"] == "equipment_already_in_plan"
@@ -215,12 +241,13 @@ async def test_editar_un_plan(mundo: Mundo) -> None:
     response = await _patch(
         m.admin,
         f"{PLANS_URL}/{plan['id']}",
-        {"every_months": 6, "crew_id": None, "next_due_on": "2027-01-15"},
+        {"every_months": 6, "crew_id": None, "next_due_on": "2027-01-15", "kind": "annual"},
     )
 
     assert response.status_code == 200, response.text
     body = response.json()
     assert (body["every_months"], body["crew"], body["next_due_on"]) == (6, None, "2027-01-15")
+    assert body["kind"] == "annual"
 
 
 @pytest.mark.parametrize(
@@ -230,6 +257,7 @@ async def test_editar_un_plan(mundo: Mundo) -> None:
         ("escuadrilla_inactiva", "crew_not_available"),
         ("equipo_dado_de_baja", "equipment_not_available"),
         ("frecuencia_cero", None),
+        ("tipo_desconocido", None),
     ],
 )
 async def test_rechaza_datos_que_no_sirven(mundo: Mundo, cambio: str, codigo: str | None) -> None:
@@ -247,6 +275,7 @@ async def test_rechaza_datos_que_no_sirven(mundo: Mundo, cambio: str, codigo: st
         "escuadrilla_inactiva": _plan(m, crew_id=str(m.inactiva.id)),
         "equipo_dado_de_baja": _plan(m),
         "frecuencia_cero": _plan(m, every_months=0),
+        "tipo_desconocido": _plan(m, kind="mensual"),
     }[cambio]
 
     response = await _post(m.admin, PLANS_URL, payload)

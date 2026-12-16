@@ -12,7 +12,7 @@ from app.db.models.equipment import Equipment
 from app.db.models.maintenance import MaintenanceCheckStep, MaintenancePlan
 from app.db.models.work_order import WorkOrder
 from app.db.repository import BaseRepository
-from app.domain.work_order import OPEN_STATUSES
+from app.domain.work_order import OPEN_STATUSES, MaintenanceKind
 
 # Plan, equipo, nombre del tipo de equipo, cliente, domicilio, tipo de trabajo, escuadrilla
 # (nula sin escuadrilla) y la última orden generada sin cerrar (nula si no hay).
@@ -73,10 +73,16 @@ class MaintenancePlanRepository(BaseRepository[MaintenancePlan]):
         return result.all()
 
     async def equipment_has_active_plan(
-        self, equipment_id: uuid.UUID, today: date, *, exclude: uuid.UUID | None = None
+        self,
+        equipment_id: uuid.UUID,
+        kind: MaintenanceKind,
+        today: date,
+        *,
+        exclude: uuid.UUID | None = None,
     ) -> bool:
         conditions = [
             self.model.equipment_id == equipment_id,
+            self.model.kind == kind,
             self.model.deleted_at.is_(None),
             self._active(today),
         ]
