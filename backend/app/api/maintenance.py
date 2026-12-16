@@ -15,6 +15,7 @@ from app.api.schemas.maintenance import (
     MaintenanceRunOut,
 )
 from app.db.models.user import User, UserRole
+from app.domain.work_order import MaintenanceKind
 from app.services import maintenance as maintenance_service
 from app.services import maintenance_checklist
 
@@ -113,14 +114,17 @@ async def run_now(session: SessionDep, _: AdminOnly) -> MaintenanceRunOut:
     return await maintenance_service.run_generation(session)
 
 
-# ---- E07-01: checklist único ----
+# ---- E07-01 y E07-10: un checklist por tipo de mantenimiento ----
 
 
 @router.get("/check-steps", response_model=list[CheckStepAdminOut])
 async def list_check_steps(
-    session: SessionDep, _: AdminOnly, include_inactive: bool = False
+    session: SessionDep,
+    _: AdminOnly,
+    kind: MaintenanceKind = MaintenanceKind.preventive,
+    include_inactive: bool = False,
 ) -> list[CheckStepAdminOut]:
-    steps = await maintenance_checklist.list_steps(session, include_inactive=include_inactive)
+    steps = await maintenance_checklist.list_steps(session, kind, include_inactive=include_inactive)
     return [CheckStepAdminOut.model_validate(step) for step in steps]
 
 

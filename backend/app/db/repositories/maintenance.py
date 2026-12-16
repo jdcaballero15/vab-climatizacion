@@ -120,19 +120,23 @@ class MaintenancePlanRepository(BaseRepository[MaintenancePlan]):
 class CheckStepRepository(BaseRepository[MaintenanceCheckStep]):
     model = MaintenanceCheckStep
 
-    async def list_by_status(self, *, include_inactive: bool) -> Sequence[MaintenanceCheckStep]:
-        stmt = self._select()
+    async def list_by_status(
+        self, kind: MaintenanceKind, *, include_inactive: bool
+    ) -> Sequence[MaintenanceCheckStep]:
+        stmt = self._select().where(self.model.kind == kind)
         if not include_inactive:
             stmt = stmt.where(self.model.is_active.is_(True))
         result = await self.session.execute(stmt.order_by(self.model.position, self.model.name))
         return result.scalars().all()
 
-    async def get_by_name(self, name: str) -> MaintenanceCheckStep | None:
-        stmt = self._select().where(func.lower(self.model.name) == func.lower(name))
+    async def get_by_name(self, kind: MaintenanceKind, name: str) -> MaintenanceCheckStep | None:
+        stmt = self._select().where(
+            self.model.kind == kind, func.lower(self.model.name) == func.lower(name)
+        )
         return (await self.session.execute(stmt)).scalar_one_or_none()
 
-    async def next_position(self) -> int:
+    async def next_position(self, kind: MaintenanceKind) -> int:
         stmt = select(func.coalesce(func.max(self.model.position) + 1, 0)).where(
-            self.model.deleted_at.is_(None)
+            self.model.kind == kind, self.model.deleted_at.is_(None)
         )
         return int((await self.session.execute(stmt)).scalar_one())

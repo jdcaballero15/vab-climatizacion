@@ -280,6 +280,64 @@ async def test_nombre_repetido_se_rechaza(mundo: Mundo) -> None:
     assert _error(response) == (409, "check_step_name_already_exists")
 
 
+# ---- E07-10: una lista por tipo de mantenimiento ----
+
+
+async def _paso_anual(m: Mundo, nombre: str) -> dict[str, Any]:
+    response = await _call("POST", m.admin, STEPS_URL, {"name": nombre, "kind": "annual"})
+    assert response.status_code == 201, response.text
+    body: dict[str, Any] = response.json()
+    return body
+
+
+async def test_cada_tipo_tiene_su_lista(mundo: Mundo) -> None:
+    m = mundo
+
+    paso = await _paso_anual(m, "Medir aislación del compresor")
+
+    assert (paso["kind"], paso["position"]) == ("annual", 0)
+    anual = (await _call("GET", m.admin, f"{STEPS_URL}?kind=annual")).json()
+    assert [p["name"] for p in anual] == ["Medir aislación del compresor"]
+    preventivo = (await _call("GET", m.admin, STEPS_URL)).json()
+    assert "Medir aislación del compresor" not in [p["name"] for p in preventivo]
+    assert {p["kind"] for p in preventivo} == {"preventive"}
+
+
+async def test_el_mismo_nombre_puede_estar_en_las_dos_listas(mundo: Mundo) -> None:
+    m = mundo
+
+    await _paso_anual(m, "Limpieza de filtros")
+
+    response = await _call(
+        "POST", m.admin, STEPS_URL, {"name": "limpieza de FILTROS", "kind": "annual"}
+    )
+    assert _error(response) == (409, "check_step_name_already_exists")
+
+
+async def test_reactivar_vuelve_al_final_de_su_lista(mundo: Mundo) -> None:
+    m = mundo
+    paso = await _paso_anual(m, "Medir aislación del compresor")
+    url = f"{STEPS_URL}/{paso['id']}"
+
+    await _call("PATCH", m.admin, url, {"is_active": False})
+    response = await _call("PATCH", m.admin, url, {"is_active": True})
+
+    # Después de sí mismo en la anual (1), no después de los 3 preventivos.
+    assert response.json()["position"] == 1
+
+
+async def test_reordenar_con_la_lista_equivocada(mundo: Mundo) -> None:
+    m = mundo
+    await _paso_anual(m, "Medir aislación del compresor")
+    preventivos = [str(m.filtros.id), str(m.drenaje.id), str(m.prueba.id)]
+
+    response = await _call(
+        "PUT", m.admin, f"{STEPS_URL}/order", {"step_ids": preventivos, "kind": "annual"}
+    )
+
+    assert _error(response) == (422, "check_step_order_mismatch")
+
+
 async def test_reordenar_los_pasos(mundo: Mundo) -> None:
     m = mundo
     nuevo = [str(m.prueba.id), str(m.filtros.id), str(m.drenaje.id)]
@@ -337,6 +395,7 @@ async def test_el_tecnico_no_gestiona_el_checklist(mundo: Mundo) -> None:
     m = mundo
     url = f"{STEPS_URL}/{m.filtros.id}"
     assert (await _call("GET", m.celular, STEPS_URL)).status_code == 403
+    assert (await _call("GET", m.celular, f"{STEPS_URL}?kind=annual")).status_code == 403
     assert (await _call("POST", m.celular, STEPS_URL, {"name": "Otro"})).status_code == 403
     assert (await _call("PATCH", m.celular, url, {"is_active": False})).status_code == 403
     response = await _call("PUT", m.celular, f"{STEPS_URL}/order", {"step_ids": []})

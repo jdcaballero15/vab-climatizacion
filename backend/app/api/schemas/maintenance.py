@@ -110,13 +110,14 @@ class MaintenanceRunOut(BaseModel):
     skipped: list[SkippedPlanOut]
 
 
-# ---- E07-01: checklist único de mantenimiento ----
+# ---- E07-01 y E07-10: un checklist por tipo de mantenimiento ----
 
 
 class CheckStepCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: CatalogName
+    kind: MaintenanceKind = MaintenanceKind.preventive
 
 
 class CheckStepUpdate(BaseModel):
@@ -127,17 +128,19 @@ class CheckStepUpdate(BaseModel):
 
 
 class CheckStepOrder(BaseModel):
-    """Los pasos activos en el orden nuevo: todos, sin repetir."""
+    """Los pasos activos de la lista de un tipo en el orden nuevo: todos, sin repetir."""
 
     model_config = ConfigDict(extra="forbid")
 
     step_ids: list[uuid.UUID]
+    kind: MaintenanceKind = MaintenanceKind.preventive
 
 
 class CheckStepAdminOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
+    kind: MaintenanceKind
     name: str
     position: int
     is_active: bool
