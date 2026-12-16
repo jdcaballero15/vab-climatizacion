@@ -22,7 +22,7 @@ from app.db.models.maintenance import MaintenanceCheckStep, MaintenancePlan
 from app.db.models.user import User, UserRole
 from app.db.models.work_order import WorkOrder, WorkOrderCheckItem, WorkOrderEvent
 from app.db.session import SessionLocal, engine
-from app.domain.work_order import OrderSource, OrderStatus, WorkOrderEventType
+from app.domain.work_order import MaintenanceKind, OrderSource, OrderStatus, WorkOrderEventType
 from app.services.maintenance import add_months
 from tests.factories import make_user
 from tests.test_work_order_reassignment_admin import HOY, _auth, _client, _get, _post, _seed
@@ -172,6 +172,8 @@ async def test_crear_un_plan(mundo: Mundo) -> None:
     assert body["work_type"] == {"id": str(m.service.id), "name": "Service"}
     assert body["crew"] == {"id": str(m.escuadrilla.id), "name": "Escuadrilla 1"}
     assert (body["every_months"], body["notes"]) == (3, "Llevar escalera")
+    # E07-10: sin tipo, es preventivo.
+    assert body["kind"] == "preventive"
     assert (body["active"], body["ends_on"], body["open_order"]) == (True, None, None)
 
 
@@ -181,6 +183,33 @@ async def test_un_equipo_no_entra_en_dos_planes_activos(mundo: Mundo) -> None:
     await _crear(m)
 
     response = await _post(m.admin, PLANS_URL, _plan(m, every_months=6))
+
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "equipment_already_in_plan"
+
+
+# E07-10 criterio 2: un plan activo de cada tipo por equipo.
+async def test_un_equipo_puede_tener_un_plan_de_cada_tipo(mundo: Mundo) -> None:
+    m = mundo
+    await _crear(m)
+
+    anual = await _crear(m, kind="annual", every_months=12)
+
+    assert (anual["kind"], anual["active"]) == ("annual", True)
+    response = await _post(m.admin, PLANS_URL, _plan(m, kind="annual", every_months=12))
+    assert response.status_code == 409
+    assert response.json()["detail"] == {
+        "code": "equipment_already_in_plan",
+        "message": "Ese equipo ya tiene un plan de mantenimiento activo de ese tipo.",
+    }
+
+
+async def test_cambiar_el_tipo_choca_con_el_plan_del_otro_tipo(mundo: Mundo) -> None:
+    m = mundo
+    preventivo = await _crear(m)
+    await _crear(m, kind="annual", every_months=12)
+
+    response = await _patch(m.admin, f"{PLANS_URL}/{preventivo['id']}", {"kind": "annual"})
 
     assert response.status_code == 409
     assert response.json()["detail"]["code"] == "equipment_already_in_plan"
@@ -215,12 +244,13 @@ async def test_editar_un_plan(mundo: Mundo) -> None:
     response = await _patch(
         m.admin,
         f"{PLANS_URL}/{plan['id']}",
-        {"every_months": 6, "crew_id": None, "next_due_on": "2027-01-15"},
+        {"every_months": 6, "crew_id": None, "next_due_on": "2027-01-15", "kind": "annual"},
     )
 
     assert response.status_code == 200, response.text
     body = response.json()
     assert (body["every_months"], body["crew"], body["next_due_on"]) == (6, None, "2027-01-15")
+    assert body["kind"] == "annual"
 
 
 @pytest.mark.parametrize(
@@ -230,6 +260,7 @@ async def test_editar_un_plan(mundo: Mundo) -> None:
         ("escuadrilla_inactiva", "crew_not_available"),
         ("equipo_dado_de_baja", "equipment_not_available"),
         ("frecuencia_cero", None),
+        ("tipo_desconocido", None),
     ],
 )
 async def test_rechaza_datos_que_no_sirven(mundo: Mundo, cambio: str, codigo: str | None) -> None:
@@ -247,6 +278,7 @@ async def test_rechaza_datos_que_no_sirven(mundo: Mundo, cambio: str, codigo: st
         "escuadrilla_inactiva": _plan(m, crew_id=str(m.inactiva.id)),
         "equipo_dado_de_baja": _plan(m),
         "frecuencia_cero": _plan(m, every_months=0),
+        "tipo_desconocido": _plan(m, kind="mensual"),
     }[cambio]
 
     response = await _post(m.admin, PLANS_URL, payload)
@@ -295,7 +327,8 @@ async def test_genera_la_orden_de_la_visita_de_la_semana(mundo: Mundo) -> None:
             select(WorkOrderEvent).where(WorkOrderEvent.work_order_id == orden.id)
         )
     assert evento.event_type == WorkOrderEventType.created
-    assert evento.note == "Generada por el plan de mantenimiento (cada 3 meses)."
+    assert evento.note == "Generada por el plan de mantenimiento preventivo (cada 3 meses)."
+    assert orden.maintenance_kind == MaintenanceKind.preventive
     # La próxima visita se corre los meses del plan.
     assert (await _plan_guardado(plan["id"])).next_due_on == add_months(visita, 3)
 
@@ -306,7 +339,11 @@ async def test_genera_la_orden_de_la_visita_de_la_semana(mundo: Mundo) -> None:
         "due_on": visita.isoformat(),
         "every_months": 3,
         "crew_id": str(m.escuadrilla.id),
+        "kind": "preventive",
     }
+    # E07-10: el detalle dice de qué tipo es.
+    response = await _get(m.admin, f"/admin/orders/{orden.id}")
+    assert response.json()["maintenance_kind"] == "preventive"
     # Y el plan muestra su orden abierta.
     response = await _get(m.admin, PLANS_URL)
     assert response.json()[0]["open_order"] == {

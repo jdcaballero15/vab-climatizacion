@@ -2,6 +2,7 @@ import { ClipboardList, MoreHorizontal } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 
+import { KIND_LABELS } from "../maintenance/labels";
 import {
   cancelReasonText,
   formatDate,
@@ -152,7 +153,8 @@ export function OrderCard({ order, primary, more, children, selection }: OrderCa
               )}
               {order.maintenance && (
                 <span className="badge badge--maintenance">
-                  Mantenimiento · para el {formatDay(order.maintenance.due_on)}
+                  Mantenimiento {KIND_LABELS[order.maintenance.kind].toLowerCase()} · para el{" "}
+                  {formatDay(order.maintenance.due_on)}
                 </span>
               )}
               {order.workshop_stage && (

@@ -617,7 +617,9 @@ function ClosureForm({ userId, orderId, summary, options, stored }: ClosureFormP
 
       {asksChecklist(draft, options) && (
         <Section id="closure-checklist" error={errors.checklist}>
-          {title("Checklist de mantenimiento")}
+          {title(
+            options.maintenance_kind === "annual" ? "Checklist anual" : "Checklist preventivo",
+          )}
           <p className="closure__hint">Marcá cada paso. Si algo da No OK, contá qué encontraste.</p>
           <ol className="closure__checklist" aria-label="Checklist de mantenimiento">
             {options.checklist.map((item) => {

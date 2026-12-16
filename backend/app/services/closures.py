@@ -121,6 +121,7 @@ async def get_closure_options(
         technicians=[ClosureChoiceTechnicianOut(id=t.id, name=t.full_name) for t in technicians],
         tasks=[ClosureChoiceTechnicianOut(id=t.id, name=t.name) for t in tasks],
         requires_failure_repair=work_type.requires_failure_repair and not checklist,
+        maintenance_kind=order.maintenance_kind,
         failures=[
             FailureChoiceTechnicianOut(
                 id=f.id, name=f.name, repairs=repairs_by_failure.get(f.id, [])
