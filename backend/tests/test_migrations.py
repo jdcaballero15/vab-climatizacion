@@ -611,12 +611,62 @@ def test_migracion_del_checklist_de_mantenimiento() -> None:
             "p.work_type_id, p.id, current_date FROM client_site s, maintenance_plan p"
         )
         _execute(*datos.split(";"))
-        command.upgrade(cfg, "head")
+        command.upgrade(cfg, "a968d70ec211")
         assert len(_names(objetos)) == 4
         assert len(_names("SELECT name FROM maintenance_check_step WHERE is_active")) == 6
         assert len(_names("SELECT name FROM work_order_check_item")) == 6
         command.downgrade(cfg, "451cd042f251")
         assert _names(objetos) == []
+    finally:
+        command.downgrade(cfg, "base")
+
+
+# E07-10: los planes de 12 meses pasan a anual, el checklist que había queda preventivo y el
+# anual arranca con una copia de sus pasos activos; la orden guarda el tipo de su plan.
+def test_migracion_de_mantenimiento_preventivo_y_anual() -> None:
+    cfg = _alembic_config()
+    _reset_database()
+
+    command.upgrade(cfg, "d6a8c0e2f435")
+    try:
+        datos = (
+            "INSERT INTO client (id, number, name, segment) "
+            "VALUES (gen_random_uuid(), '1', 'Ficticio', 'unclassified');"
+            "INSERT INTO client_site (id, client_id, address, is_active) "
+            "SELECT gen_random_uuid(), id, 'Calle 1', true FROM client;"
+            "INSERT INTO equipment (id, client_site_id, equipment_type_id, internal_code, "
+            "location_note) SELECT gen_random_uuid(), s.id, t.id, c.code, 'Sala' "
+            "FROM client_site s, (SELECT id FROM equipment_type LIMIT 1) t, "
+            "(VALUES ('EA1'), ('EA2')) c(code);"
+            "INSERT INTO maintenance_plan (id, equipment_id, work_type_id, every_months, "
+            "next_due_on) SELECT gen_random_uuid(), e.id, w.id, "
+            "CASE e.internal_code WHEN 'EA1' THEN 12 ELSE 3 END, current_date "
+            "FROM equipment e, (SELECT id FROM work_type LIMIT 1) w;"
+            "INSERT INTO work_order (id, kind, source, status, client_id, client_site_id, "
+            "work_type_id, maintenance_plan_id, maintenance_due_on) "
+            "SELECT gen_random_uuid(), 'on_site', 'maintenance', 'pending', s.client_id, s.id, "
+            "p.work_type_id, p.id, current_date FROM client_site s, maintenance_plan p;"
+            "UPDATE maintenance_check_step SET is_active = false "
+            "WHERE name = 'Prueba de funcionamiento'"
+        )
+        _execute(*datos.split(";"))
+        command.upgrade(cfg, "61bf3bd380c4")
+        assert _names(
+            "SELECT p.every_months || ' ' || p.kind FROM maintenance_plan p ORDER BY 1"
+        ) == ["12 annual", "3 preventive"]
+        assert _names(
+            "SELECT p.kind || ' ' || o.maintenance_kind FROM work_order o "
+            "JOIN maintenance_plan p ON p.id = o.maintenance_plan_id ORDER BY 1"
+        ) == ["annual annual", "preventive preventive"]
+        assert len(_names("SELECT name FROM maintenance_check_step WHERE kind = 'preventive'")) == 6
+        anuales = _names(
+            "SELECT name FROM maintenance_check_step WHERE kind = 'annual' ORDER BY position"
+        )
+        assert len(anuales) == 5
+        assert "Prueba de funcionamiento" not in anuales
+        command.downgrade(cfg, "d6a8c0e2f435")
+        assert len(_names("SELECT name FROM maintenance_check_step")) == 6
+        assert _names("SELECT typname FROM pg_type WHERE typname = 'maintenance_kind'") == []
     finally:
         command.downgrade(cfg, "base")
 
