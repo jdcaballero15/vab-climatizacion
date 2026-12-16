@@ -4,7 +4,7 @@ title: "Mantenimiento preventivo y anual, cada uno con su checklist"
 epic: E07
 phase: 1
 priority: must
-status: ready
+status: done
 roles: [admin, technician]
 size: M
 areas: [backend, web-admin, pwa]
@@ -45,3 +45,6 @@ Decisión de Gonza (2026-12-16), cambia lo acordado en E07-01 (checklist único)
 - API: `kind` en alta, edición y salida de planes; los endpoints de `check-steps` reciben `kind` (query en listado y reorden, campo en alta). Sin `kind` se asume `preventive`, para no romper clientes viejos.
 - `copy_to_order` recibe el tipo del plan. La orden expone el tipo para el título en la PWA.
 - Si el cliente pasa los checklists reales, se cargan aparte; la copia del Anual es provisoria.
+- Migración `61bf3bd380c4`: enum `maintenance_kind`, columnas, índices nuevos y copia de los pasos activos al anual. El downgrade borra los pasos anuales (las órdenes conservan el nombre en su copia) y falla si un equipo tiene un plan abierto de cada tipo: hay que terminar uno antes.
+- `work_order.maintenance_kind` se estampa al generar; `ClosureOptionsTechnicianOut.maintenance_kind` lo lleva a la PWA (no es un dato sensible).
+- Web-admin: selector "Tipo de mantenimiento" en el plan (al elegir Anual sin haber tocado la frecuencia propone cada 12 meses), columna "Tipo" en el listado y pestañas Preventivo / Anual en Checklist.

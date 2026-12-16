@@ -7872,6 +7872,15 @@
         ],
         "parameters": [
           {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/MaintenanceKind",
+              "default": "preventive"
+            }
+          },
+          {
             "name": "include_inactive",
             "in": "query",
             "required": false,
@@ -8645,6 +8654,9 @@
             "format": "uuid",
             "title": "Id"
           },
+          "kind": {
+            "$ref": "#/components/schemas/MaintenanceKind"
+          },
           "name": {
             "type": "string",
             "title": "Name"
@@ -8661,6 +8673,7 @@
         "type": "object",
         "required": [
           "id",
+          "kind",
           "name",
           "position",
           "is_active"
@@ -8674,6 +8687,10 @@
             "maxLength": 255,
             "minLength": 1,
             "title": "Name"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MaintenanceKind",
+            "default": "preventive"
           }
         },
         "additionalProperties": false,
@@ -8692,6 +8709,10 @@
             },
             "type": "array",
             "title": "Step Ids"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MaintenanceKind",
+            "default": "preventive"
           }
         },
         "additionalProperties": false,
@@ -8700,7 +8721,7 @@
           "step_ids"
         ],
         "title": "CheckStepOrder",
-        "description": "Los pasos activos en el orden nuevo: todos, sin repetir."
+        "description": "Los pasos activos de la lista de un tipo en el orden nuevo: todos, sin repetir."
       },
       "CheckStepUpdate": {
         "properties": {
@@ -9748,6 +9769,16 @@
             "type": "array",
             "title": "Checklist",
             "default": []
+          },
+          "maintenance_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MaintenanceKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -12237,6 +12268,15 @@
         ],
         "title": "LoginRequest"
       },
+      "MaintenanceKind": {
+        "type": "string",
+        "enum": [
+          "preventive",
+          "annual"
+        ],
+        "title": "MaintenanceKind",
+        "description": "Tipo de mantenimiento (E07-10): cada uno tiene su propio checklist."
+      },
       "MaintenancePlanAdminOut": {
         "properties": {
           "id": {
@@ -12252,6 +12292,9 @@
           },
           "work_type": {
             "$ref": "#/components/schemas/PlanNamedOut"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MaintenanceKind"
           },
           "crew": {
             "anyOf": [
@@ -12316,6 +12359,7 @@
           "equipment",
           "client",
           "work_type",
+          "kind",
           "crew",
           "every_months",
           "next_due_on",
@@ -12337,6 +12381,10 @@
             "type": "string",
             "format": "uuid",
             "title": "Work Type Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MaintenanceKind",
+            "default": "preventive"
           },
           "crew_id": {
             "anyOf": [
@@ -12409,6 +12457,16 @@
               }
             ],
             "title": "Work Type Id"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MaintenanceKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "crew_id": {
             "anyOf": [
@@ -15407,6 +15465,17 @@
               }
             ],
             "title": "Deleted At"
+          },
+          "released_crew": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Released Crew"
           }
         },
         "type": "object",

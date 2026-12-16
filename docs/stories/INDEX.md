@@ -2,7 +2,7 @@
 
 > Generado por `python3 scripts/validate_stories.py --write-index`. No editar a mano.
 
-**Total: 137 historias.** done: 114, draft: 10, icebox: 12, ready: 1
+**Total: 137 historias.** done: 115, draft: 10, icebox: 12
 
 Leyenda: **Bloq.** = decisión abierta que impide implementarla. **Supone** = decisión con propuesta vigente en la que se apoya.
 
@@ -131,7 +131,7 @@ Leyenda: **Bloq.** = decisión abierta que impide implementarla. **Supone** = de
 | [E07-04](E07-mantenimiento/E07-04-generar-las-ordenes-de-mantenimiento-cada-mes.md) | Generar las órdenes de mantenimiento cada mes | Debe | L | done | admin | - | D-005 | E07-03, E04-02 |
 | [E07-06](E07-mantenimiento/E07-06-completar-el-checklist-de-mantenimiento-en-la-app-del-t.md) | Completar el checklist de mantenimiento en la app del técnico | Debe | M | done | technician | - | - | E07-04, E05-03 |
 | [E07-08](E07-mantenimiento/E07-08-marcar-requiere-reparacion-desde-un-item-no-ok.md) | Marcar "requiere reparación" desde un ítem No OK | Debe | M | done | technician | - | - | E07-06, E05-04 |
-| [E07-10](E07-mantenimiento/E07-10-mantenimiento-preventivo-y-anual-con-su-checklist.md) | Mantenimiento preventivo y anual, cada uno con su checklist | Debe | M | ready | admin, technician | - | - | E07-01, E07-03, E07-04, E07-06 |
+| [E07-10](E07-mantenimiento/E07-10-mantenimiento-preventivo-y-anual-con-su-checklist.md) | Mantenimiento preventivo y anual, cada uno con su checklist | Debe | M | done | admin, technician | - | - | E07-01, E07-03, E07-04, E07-06 |
 
 ## E08 Stock de repuestos
 
