@@ -51,7 +51,12 @@ export function ChecklistEditor() {
             aria-selected={kind === item}
             aria-controls="checklist-tab-panel"
             className={`tabs__tab${kind === item ? " active" : ""}`}
-            onClick={() => setKind(item)}
+            onClick={() => {
+              // Un error de la otra lista no corresponde a esta.
+              create.reset();
+              reorder.reset();
+              setKind(item);
+            }}
           >
             {KIND_LABELS[item]}
           </button>

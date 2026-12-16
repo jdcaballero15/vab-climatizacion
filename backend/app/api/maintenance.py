@@ -44,7 +44,7 @@ _ERROR_DETAIL: dict[type[Exception], tuple[int, str, str]] = {
     maintenance_service.EquipmentAlreadyInPlanError: (
         409,
         "equipment_already_in_plan",
-        "Ese equipo ya tiene un plan de mantenimiento activo.",
+        "Ese equipo ya tiene un plan de mantenimiento activo de ese tipo.",
     ),
     maintenance_checklist.CheckStepNotFoundError: (
         404,

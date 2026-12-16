@@ -411,6 +411,23 @@ describe("MaintenancePage", () => {
       ).toBe(true);
     });
 
+    it("el error de una pestaña no queda en la otra", async () => {
+      stubApi((call) =>
+        call.method === "POST" && call.path.endsWith("/check-steps")
+          ? json({ detail: { code: "check_step_name_already_exists", message: "x" } }, 409)
+          : undefined,
+      );
+      renderPage();
+      const { user } = await abrir();
+      await user.type(screen.getByLabelText("Paso nuevo"), "Limpieza de filtros");
+      await user.click(screen.getByRole("button", { name: "Agregar paso" }));
+      expect(await screen.findByText(/Ya hay un paso con ese nombre/)).toBeInTheDocument();
+
+      await user.click(screen.getByRole("tab", { name: "Anual" }));
+
+      expect(screen.queryByText(/Ya hay un paso con ese nombre/)).not.toBeInTheDocument();
+    });
+
     // Criterio 4: quitar un paso lo desactiva, no lo borra.
     it("desactiva un paso", async () => {
       const calls = stubApi((call) =>

@@ -198,7 +198,10 @@ async def test_un_equipo_puede_tener_un_plan_de_cada_tipo(mundo: Mundo) -> None:
     assert (anual["kind"], anual["active"]) == ("annual", True)
     response = await _post(m.admin, PLANS_URL, _plan(m, kind="annual", every_months=12))
     assert response.status_code == 409
-    assert response.json()["detail"]["code"] == "equipment_already_in_plan"
+    assert response.json()["detail"] == {
+        "code": "equipment_already_in_plan",
+        "message": "Ese equipo ya tiene un plan de mantenimiento activo de ese tipo.",
+    }
 
 
 async def test_cambiar_el_tipo_choca_con_el_plan_del_otro_tipo(mundo: Mundo) -> None:
