@@ -5,7 +5,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.api.schemas.catalog import CatalogName
-from app.domain.work_order import MaintenanceKind, OrderStatus
+from app.domain.work_order import OrderStatus
 
 # Cada cuántos meses: el prototipo del cliente usa 2, 3, 4 y 6; se deja margen.
 EveryMonths = Annotated[int, Field(ge=1, le=24)]
@@ -17,8 +17,8 @@ class MaintenancePlanCreate(BaseModel):
 
     equipment_id: uuid.UUID
     work_type_id: uuid.UUID
-    # E07-10: sin tipo es preventivo, para no romper clientes viejos.
-    kind: MaintenanceKind = MaintenanceKind.preventive
+    # Tipo de mantenimiento (E07-11). Sin tipo, el primero (preventivo mensual).
+    template_id: uuid.UUID | None = None
     crew_id: uuid.UUID | None = None
     every_months: EveryMonths
     next_due_on: date
@@ -35,7 +35,7 @@ class MaintenancePlanUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     work_type_id: uuid.UUID | None = None
-    kind: MaintenanceKind | None = None
+    template_id: uuid.UUID | None = None
     crew_id: uuid.UUID | None = None
     every_months: EveryMonths | None = None
     next_due_on: date | None = None
@@ -63,6 +63,16 @@ class PlanNamedOut(BaseModel):
     name: str
 
 
+class MaintenanceTemplateOut(BaseModel):
+    """Tipo de mantenimiento (E07-11): PREV_MENSUAL, PREV_ANUAL o los que se sumen."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    code: str
+    name: str
+
+
 class PlanOpenOrderOut(BaseModel):
     """La última orden generada que todavía no se cerró ni se canceló."""
 
@@ -77,7 +87,7 @@ class MaintenancePlanAdminOut(BaseModel):
     equipment: PlanEquipmentOut
     client: PlanClientOut
     work_type: PlanNamedOut
-    kind: MaintenanceKind
+    template: MaintenanceTemplateOut
     crew: PlanNamedOut | None
     every_months: int
     next_due_on: date
@@ -110,14 +120,14 @@ class MaintenanceRunOut(BaseModel):
     skipped: list[SkippedPlanOut]
 
 
-# ---- E07-01 y E07-10: un checklist por tipo de mantenimiento ----
+# ---- E07-01, E07-10 y E07-11: un checklist por tipo de mantenimiento ----
 
 
 class CheckStepCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: CatalogName
-    kind: MaintenanceKind = MaintenanceKind.preventive
+    template_id: uuid.UUID | None = None
 
 
 class CheckStepUpdate(BaseModel):
@@ -133,14 +143,14 @@ class CheckStepOrder(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     step_ids: list[uuid.UUID]
-    kind: MaintenanceKind = MaintenanceKind.preventive
+    template_id: uuid.UUID | None = None
 
 
 class CheckStepAdminOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
-    kind: MaintenanceKind
+    template_id: uuid.UUID
     name: str
     position: int
     is_active: bool

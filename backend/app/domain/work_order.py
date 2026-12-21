@@ -101,18 +101,13 @@ class EquipmentCondition(StrEnum):
     not_working = "not_working"
 
 
-class MaintenanceKind(StrEnum):
-    """Tipo de mantenimiento (E07-10): cada uno tiene su propio checklist."""
-
-    preventive = "preventive"
-    annual = "annual"
-
-
 class CheckResult(StrEnum):
-    """Resultado de un paso del checklist de mantenimiento (E07-06)."""
+    """Resultado de un ítem del checklist de mantenimiento (E07-06, E07-11)."""
 
     ok = "ok"
+    # "Con falla" en pantalla y en el PDF: lleva observación.
     not_ok = "not_ok"
+    not_applicable = "not_applicable"
 
 
 class NotDoneReason(StrEnum):

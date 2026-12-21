@@ -10,6 +10,8 @@ from app.db.base import TimestampedBase
 class DocumentKind(StrEnum):
     pickup_receipt = "pickup_receipt"
     delivery_receipt = "delivery_receipt"
+    # Comprobante de visita (E09-08): la orden cerrada con el trabajo hecho.
+    visit_receipt = "visit_receipt"
 
 
 class OrderDocument(TimestampedBase):

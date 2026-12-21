@@ -13,9 +13,9 @@ from app.api.schemas.maintenance import (
     MaintenancePlanCreate,
     MaintenancePlanUpdate,
     MaintenanceRunOut,
+    MaintenanceTemplateOut,
 )
 from app.db.models.user import User, UserRole
-from app.domain.work_order import MaintenanceKind
 from app.services import maintenance as maintenance_service
 from app.services import maintenance_checklist
 
@@ -45,6 +45,16 @@ _ERROR_DETAIL: dict[type[Exception], tuple[int, str, str]] = {
         409,
         "equipment_already_in_plan",
         "Ese equipo ya tiene un plan de mantenimiento activo de ese tipo.",
+    ),
+    maintenance_service.PlanTemplateNotAvailableError: (
+        422,
+        "template_not_available",
+        "Elegí un tipo de mantenimiento activo.",
+    ),
+    maintenance_checklist.TemplateNotFoundError: (
+        404,
+        "template_not_found",
+        "No se encontró el tipo de mantenimiento.",
     ),
     maintenance_checklist.CheckStepNotFoundError: (
         404,
@@ -114,17 +124,29 @@ async def run_now(session: SessionDep, _: AdminOnly) -> MaintenanceRunOut:
     return await maintenance_service.run_generation(session)
 
 
-# ---- E07-01 y E07-10: un checklist por tipo de mantenimiento ----
+# ---- E07-01, E07-10 y E07-11: un checklist por tipo de mantenimiento ----
+
+
+@router.get("/templates", response_model=list[MaintenanceTemplateOut])
+async def list_templates(session: SessionDep, _: AdminOnly) -> list[MaintenanceTemplateOut]:
+    """Tipos de mantenimiento activos, en su orden (E07-11)."""
+    templates = await maintenance_checklist.list_templates(session)
+    return [MaintenanceTemplateOut.model_validate(template) for template in templates]
 
 
 @router.get("/check-steps", response_model=list[CheckStepAdminOut])
 async def list_check_steps(
     session: SessionDep,
     _: AdminOnly,
-    kind: MaintenanceKind = MaintenanceKind.preventive,
+    template_id: uuid.UUID | None = None,
     include_inactive: bool = False,
 ) -> list[CheckStepAdminOut]:
-    steps = await maintenance_checklist.list_steps(session, kind, include_inactive=include_inactive)
+    try:
+        steps = await maintenance_checklist.list_steps(
+            session, template_id, include_inactive=include_inactive
+        )
+    except _ERRORS as exc:
+        raise _error(exc) from None
     return [CheckStepAdminOut.model_validate(step) for step in steps]
 
 

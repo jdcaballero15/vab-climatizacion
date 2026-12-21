@@ -18,11 +18,11 @@ from app.db.models.catalog import EquipmentType, WorkType
 from app.db.models.client import Client, ClientSite
 from app.db.models.crew import Crew
 from app.db.models.equipment import Equipment
-from app.db.models.maintenance import MaintenanceCheckStep, MaintenancePlan
+from app.db.models.maintenance import MaintenanceCheckStep, MaintenancePlan, MaintenanceTemplate
 from app.db.models.user import User, UserRole
 from app.db.models.work_order import WorkOrder, WorkOrderCheckItem, WorkOrderEvent
 from app.db.session import SessionLocal, engine
-from app.domain.work_order import MaintenanceKind, OrderSource, OrderStatus, WorkOrderEventType
+from app.domain.work_order import OrderSource, OrderStatus, WorkOrderEventType
 from app.services.maintenance import add_months
 from tests.factories import make_user
 from tests.test_work_order_reassignment_admin import HOY, _auth, _client, _get, _post, _seed
@@ -58,6 +58,8 @@ class Mundo:
     rooftop: Equipment
     service: WorkType
     inactivo: WorkType
+    mensual: MaintenanceTemplate
+    anual: MaintenanceTemplate
 
 
 @pytest.fixture
@@ -71,7 +73,13 @@ async def mundo(schema: None) -> Mundo:
     tipo = EquipmentType(name="Split")
     service = WorkType(name="Service")
     inactivo = WorkType(name="Mantenimiento viejo", is_active=False)
-    await _seed([escuadrilla, inactiva, cliente, tipo, service, inactivo])
+    mensual = MaintenanceTemplate(
+        code="PREV_MENSUAL", name="Mantenimiento preventivo mensual", position=0
+    )
+    anual = MaintenanceTemplate(
+        code="PREV_ANUAL", name="Mantenimiento preventivo anual", position=1
+    )
+    await _seed([escuadrilla, inactiva, cliente, tipo, service, inactivo, mensual, anual])
     sede = ClientSite(client_id=cliente.id, label="Central", address="Calle 1")
     await _seed([sede])
     split = Equipment(
@@ -98,6 +106,8 @@ async def mundo(schema: None) -> Mundo:
         rooftop=rooftop,
         service=service,
         inactivo=inactivo,
+        mensual=mensual,
+        anual=anual,
     )
 
 
@@ -172,8 +182,12 @@ async def test_crear_un_plan(mundo: Mundo) -> None:
     assert body["work_type"] == {"id": str(m.service.id), "name": "Service"}
     assert body["crew"] == {"id": str(m.escuadrilla.id), "name": "Escuadrilla 1"}
     assert (body["every_months"], body["notes"]) == (3, "Llevar escalera")
-    # E07-10: sin tipo, es preventivo.
-    assert body["kind"] == "preventive"
+    # E07-11: sin tipo, el primero (preventivo mensual).
+    assert body["template"] == {
+        "id": str(m.mensual.id),
+        "code": "PREV_MENSUAL",
+        "name": "Mantenimiento preventivo mensual",
+    }
     assert (body["active"], body["ends_on"], body["open_order"]) == (True, None, None)
 
 
@@ -193,10 +207,12 @@ async def test_un_equipo_puede_tener_un_plan_de_cada_tipo(mundo: Mundo) -> None:
     m = mundo
     await _crear(m)
 
-    anual = await _crear(m, kind="annual", every_months=12)
+    anual = await _crear(m, template_id=str(m.anual.id), every_months=12)
 
-    assert (anual["kind"], anual["active"]) == ("annual", True)
-    response = await _post(m.admin, PLANS_URL, _plan(m, kind="annual", every_months=12))
+    assert (anual["template"]["code"], anual["active"]) == ("PREV_ANUAL", True)
+    response = await _post(
+        m.admin, PLANS_URL, _plan(m, template_id=str(m.anual.id), every_months=12)
+    )
     assert response.status_code == 409
     assert response.json()["detail"] == {
         "code": "equipment_already_in_plan",
@@ -207,9 +223,11 @@ async def test_un_equipo_puede_tener_un_plan_de_cada_tipo(mundo: Mundo) -> None:
 async def test_cambiar_el_tipo_choca_con_el_plan_del_otro_tipo(mundo: Mundo) -> None:
     m = mundo
     preventivo = await _crear(m)
-    await _crear(m, kind="annual", every_months=12)
+    await _crear(m, template_id=str(m.anual.id), every_months=12)
 
-    response = await _patch(m.admin, f"{PLANS_URL}/{preventivo['id']}", {"kind": "annual"})
+    response = await _patch(
+        m.admin, f"{PLANS_URL}/{preventivo['id']}", {"template_id": str(m.anual.id)}
+    )
 
     assert response.status_code == 409
     assert response.json()["detail"]["code"] == "equipment_already_in_plan"
@@ -244,13 +262,18 @@ async def test_editar_un_plan(mundo: Mundo) -> None:
     response = await _patch(
         m.admin,
         f"{PLANS_URL}/{plan['id']}",
-        {"every_months": 6, "crew_id": None, "next_due_on": "2027-01-15", "kind": "annual"},
+        {
+            "every_months": 6,
+            "crew_id": None,
+            "next_due_on": "2027-01-15",
+            "template_id": str(m.anual.id),
+        },
     )
 
     assert response.status_code == 200, response.text
     body = response.json()
     assert (body["every_months"], body["crew"], body["next_due_on"]) == (6, None, "2027-01-15")
-    assert body["kind"] == "annual"
+    assert body["template"]["code"] == "PREV_ANUAL"
 
 
 @pytest.mark.parametrize(
@@ -260,7 +283,8 @@ async def test_editar_un_plan(mundo: Mundo) -> None:
         ("escuadrilla_inactiva", "crew_not_available"),
         ("equipo_dado_de_baja", "equipment_not_available"),
         ("frecuencia_cero", None),
-        ("tipo_desconocido", None),
+        ("tipo_desconocido", "template_not_available"),
+        ("tipo_inactivo_de_mantenimiento", "template_not_available"),
     ],
 )
 async def test_rechaza_datos_que_no_sirven(mundo: Mundo, cambio: str, codigo: str | None) -> None:
@@ -273,12 +297,21 @@ async def test_rechaza_datos_que_no_sirven(mundo: Mundo, cambio: str, codigo: st
                 .values(deleted_at=datetime.now(UTC))
             )
             await session.commit()
+    if cambio == "tipo_inactivo_de_mantenimiento":
+        async with SessionLocal() as session:
+            await session.execute(
+                update(MaintenanceTemplate)
+                .where(MaintenanceTemplate.id == m.anual.id)
+                .values(is_active=False)
+            )
+            await session.commit()
     payload = {
         "tipo_inactivo": _plan(m, work_type_id=str(m.inactivo.id)),
         "escuadrilla_inactiva": _plan(m, crew_id=str(m.inactiva.id)),
         "equipo_dado_de_baja": _plan(m),
         "frecuencia_cero": _plan(m, every_months=0),
-        "tipo_desconocido": _plan(m, kind="mensual"),
+        "tipo_desconocido": _plan(m, template_id=str(uuid.uuid4())),
+        "tipo_inactivo_de_mantenimiento": _plan(m, template_id=str(m.anual.id)),
     }[cambio]
 
     response = await _post(m.admin, PLANS_URL, payload)
@@ -327,8 +360,11 @@ async def test_genera_la_orden_de_la_visita_de_la_semana(mundo: Mundo) -> None:
             select(WorkOrderEvent).where(WorkOrderEvent.work_order_id == orden.id)
         )
     assert evento.event_type == WorkOrderEventType.created
-    assert evento.note == "Generada por el plan de mantenimiento preventivo (cada 3 meses)."
-    assert orden.maintenance_kind == MaintenanceKind.preventive
+    assert evento.note == (
+        "Generada por el plan de mantenimiento preventivo mensual (cada 3 meses)."
+    )
+    assert orden.maintenance_template_id == m.mensual.id
+    assert orden.maintenance_template_name == "Mantenimiento preventivo mensual"
     # La próxima visita se corre los meses del plan.
     assert (await _plan_guardado(plan["id"])).next_due_on == add_months(visita, 3)
 
@@ -339,11 +375,11 @@ async def test_genera_la_orden_de_la_visita_de_la_semana(mundo: Mundo) -> None:
         "due_on": visita.isoformat(),
         "every_months": 3,
         "crew_id": str(m.escuadrilla.id),
-        "kind": "preventive",
+        "template_name": "Mantenimiento preventivo mensual",
     }
     # E07-10: el detalle dice de qué tipo es.
     response = await _get(m.admin, f"/admin/orders/{orden.id}")
-    assert response.json()["maintenance_kind"] == "preventive"
+    assert response.json()["maintenance_template_name"] == "Mantenimiento preventivo mensual"
     # Y el plan muestra su orden abierta.
     response = await _get(m.admin, PLANS_URL)
     assert response.json()[0]["open_order"] == {

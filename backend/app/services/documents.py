@@ -1,4 +1,5 @@
-"""Comprobantes de retiro y devolución (E09-01, E09-02) e informe mensual (E09-04).
+"""Comprobantes de retiro, devolución (E09-01, E09-02) y visita (E09-08), e informe mensual
+(E09-04).
 
 Los comprobantes se guardan en el bucket la primera vez y después se devuelve el mismo
 archivo. El informe mensual se arma al pedirlo: el mismo período da el mismo contenido.
@@ -8,6 +9,7 @@ DNI (decisión del 2026-11-03).
 
 import calendar
 import uuid
+from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 
 from sqlalchemy import select
@@ -35,6 +37,7 @@ from app.db.models.work_order import (
 )
 from app.db.repositories.work_order import WorkOrderClosureRepository
 from app.domain.work_order import (
+    NO_SIGNATURE_REASON_LABELS,
     ClosureOutcome,
     EquipmentCondition,
     OrderStatus,
@@ -67,6 +70,13 @@ class StageNotDoneError(Exception):
         stage = "el retiro" if kind == DocumentKind.pickup_receipt else "la devolución"
         self.message = f"El comprobante sale cuando la escuadrilla cierra {stage} con firma."
         super().__init__(self.message)
+
+
+class VisitNotDoneError(Exception):
+    """El comprobante de visita sale solo con el trabajo hecho (Gonza, 2026-12-21)."""
+
+    code = "visit_not_done"
+    message = "El comprobante de visita sale cuando la escuadrilla cierra con el trabajo hecho."
 
 
 class ClientNotFoundError(Exception):
@@ -104,8 +114,11 @@ async def receipt_url(
     )
     if existing is not None:
         return storage.download_url(existing)
-    data = await _receipt_data(session, storage, order, kind)
-    content = pdf.build_receipt(data, pdf.company_header(get_settings()))
+    company = pdf.company_header(get_settings())
+    if kind == DocumentKind.visit_receipt:
+        content = pdf.build_visit_receipt(await _visit_data(session, storage, order), company)
+    else:
+        content = pdf.build_receipt(await _receipt_data(session, storage, order, kind), company)
     file = StoredFile(
         purpose=kind.value,
         object_key=f"documents/{order.id}/{kind.value}-{uuid.uuid4()}.pdf",
@@ -150,10 +163,44 @@ async def _receipt_data(
     )
     if closure is None or signature is None:
         raise StageNotDoneError(kind)
+    image = await session.get(StoredFile, signature.image_file_id)
+    header = await _header(session, order, closure)
+    return pdf.ReceiptData(
+        title=title,
+        order_number=order.number,
+        client_name=header.client_name,
+        client_number=header.client_number,
+        site=header.site,
+        equipment=header.equipment,
+        done_at=closure.closed_at.astimezone(BUSINESS_TZ),
+        crew=header.crew,
+        technicians=header.technicians,
+        condition=_CONDITIONS.get(closure.equipment_condition)
+        if closure.equipment_condition
+        else None,
+        signer_name=signature.signer_name,
+        signature_png=await storage.get_bytes(image.object_key) if image else None,
+        work_lines=(
+            await _work_lines(session, order) if kind == DocumentKind.delivery_receipt else []
+        ),
+    )
+
+
+@dataclass(frozen=True)
+class _Header:
+    client_name: str
+    client_number: str
+    site: str
+    equipment: str | None
+    crew: str | None
+    technicians: list[str]
+
+
+async def _header(session: AsyncSession, order: WorkOrder, closure: WorkOrderClosure) -> _Header:
+    """Cliente, domicilio y equipo de la orden; escuadrilla y técnicos del cierre."""
     client = await session.get(Client, order.client_id)
     site = await session.get(ClientSite, order.client_site_id)
     equipment = await session.get(Equipment, order.equipment_id) if order.equipment_id else None
-    image = await session.get(StoredFile, signature.image_file_id)
     crew = await session.scalar(
         select(Crew.name)
         .join(WorkOrderAssignment, WorkOrderAssignment.crew_id == Crew.id)
@@ -175,23 +222,62 @@ async def _receipt_data(
             .order_by(FieldTechnician.full_name)
         )
     ).all()
-    return pdf.ReceiptData(
-        title=title,
-        order_number=order.number,
+    return _Header(
         client_name=client.name if client else "",
         client_number=client.number if client else "",
         site=(site.label + " · " if site and site.label else "") + (site.address if site else ""),
         equipment=(f"{equipment.internal_code} · {equipment.location_note}" if equipment else None),
-        done_at=closure.closed_at.astimezone(BUSINESS_TZ),
         crew=crew,
         technicians=list(technicians),
-        condition=_CONDITIONS.get(closure.equipment_condition)
-        if closure.equipment_condition
-        else None,
-        signer_name=signature.signer_name,
-        signature_png=await storage.get_bytes(image.object_key) if image else None,
-        work_lines=(
-            await _work_lines(session, order) if kind == DocumentKind.delivery_receipt else []
+    )
+
+
+async def _visit_data(
+    session: AsyncSession, storage: ObjectStorage, order: WorkOrder
+) -> pdf.VisitReceiptData:
+    """El último cierre en el lugar, si fue con el trabajo hecho. El checklist sale de la
+    copia guardada en la orden (nombre de cada ítem), nunca de la plantilla (E07-11)."""
+    closure = await session.scalar(
+        select(WorkOrderClosure)
+        .where(
+            WorkOrderClosure.work_order_id == order.id,
+            WorkOrderClosure.workshop_stage.is_(None),
+            WorkOrderClosure.deleted_at.is_(None),
+        )
+        .order_by(WorkOrderClosure.closed_at.desc())
+        .limit(1)
+    )
+    if closure is None or closure.outcome != ClosureOutcome.done:
+        raise VisitNotDoneError
+    repo = WorkOrderClosureRepository(session)
+    header = await _header(session, order, closure)
+    checks = [
+        pdf.CheckLine(name=item.name, result=answer.result.value, observation=answer.observation)
+        for item, answer in await repo.checks(closure.id)
+    ]
+    signed = await repo.signature(closure.id)
+    reason = closure.no_signature_reason
+    return pdf.VisitReceiptData(
+        order_number=order.number,
+        client_name=header.client_name,
+        client_number=header.client_number,
+        site=header.site,
+        equipment=header.equipment,
+        done_at=closure.closed_at.astimezone(BUSINESS_TZ),
+        crew=header.crew,
+        technicians=header.technicians,
+        maintenance=order.maintenance_template_name,
+        checks=checks,
+        work_lines=[
+            *await _failure_lines(session, closure),
+            *await _material_lines(session, order),
+        ],
+        observation=closure.observation,
+        photos=[await storage.get_bytes(file.object_key) for file in await repo.photos(closure.id)],
+        signer_name=signed[0].signer_name if signed else None,
+        signature_png=await storage.get_bytes(signed[1].object_key) if signed else None,
+        no_signature=(
+            (closure.no_signature_text or NO_SIGNATURE_REASON_LABELS[reason]) if reason else None
         ),
     )
 
@@ -211,18 +297,29 @@ async def _work_lines(session: AsyncSession, order: WorkOrder) -> list[str]:
         .limit(1)
     )
     if workshop is not None:
-        failure = await session.get(Failure, workshop.failure_id) if workshop.failure_id else None
-        names = (await WorkOrderClosureRepository(session).repair_names([workshop.id])).get(
-            workshop.id, []
-        )
-        repairs = repairs_text(names, workshop.repair_other_text)
-        if failure or workshop.failure_other_text:
-            lines.append(f"Falla: {failure.name if failure else workshop.failure_other_text}")
-        if repairs:
-            count = len(names) + (1 if workshop.repair_other_text else 0)
-            lines.append(f"{'Reparación' if count == 1 else 'Reparaciones'}: {repairs}")
+        lines.extend(await _failure_lines(session, workshop))
         if workshop.observation:
             lines.append(f"Observación: {workshop.observation}")
+    return lines + await _material_lines(session, order)
+
+
+async def _failure_lines(session: AsyncSession, closure: WorkOrderClosure) -> list[str]:
+    lines: list[str] = []
+    failure = await session.get(Failure, closure.failure_id) if closure.failure_id else None
+    names = (await WorkOrderClosureRepository(session).repair_names([closure.id])).get(
+        closure.id, []
+    )
+    repairs = repairs_text(names, closure.repair_other_text)
+    if failure or closure.failure_other_text:
+        lines.append(f"Falla: {failure.name if failure else closure.failure_other_text}")
+    if repairs:
+        count = len(names) + (1 if closure.repair_other_text else 0)
+        lines.append(f"{'Reparación' if count == 1 else 'Reparaciones'}: {repairs}")
+    return lines
+
+
+async def _material_lines(session: AsyncSession, order: WorkOrder) -> list[str]:
+    lines: list[str] = []
     rows = await session.execute(
         select(Part.name, PartUsage.other_text, PartUsage.quantity, Part.unit)
         .outerjoin(Part, Part.id == PartUsage.part_id)

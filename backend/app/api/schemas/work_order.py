@@ -9,7 +9,6 @@ from app.api.schemas.client import ClientSiteTechnicianOut, blank_to_none
 from app.domain.work_order import (
     CancelReason,
     ClosureOutcome,
-    MaintenanceKind,
     NotDoneReason,
     OrderChannel,
     OrderKind,
@@ -53,6 +52,8 @@ class WorkOrderCreate(BaseModel):
     kind: OrderKind = OrderKind.on_site
     # De reparación abierta desde el cierre de otra orden (E04-13).
     source_order_id: uuid.UUID | None = None
+    # Mantenimiento cargado a mano (E07-11): con tipo, la orden lleva su checklist.
+    maintenance_template_id: uuid.UUID | None = None
 
 
 class EquipmentChange(BaseModel):
@@ -240,8 +241,8 @@ class OrderMaintenanceOut(BaseModel):
     due_on: date
     every_months: int
     crew_id: uuid.UUID | None
-    # E07-10: el tipo con que se generó la orden.
-    kind: MaintenanceKind
+    # E07-10, E07-11: el nombre del tipo con que se generó la orden.
+    template_name: str | None
 
 
 class OrderListItemOut(BaseModel):
@@ -354,8 +355,8 @@ class WorkOrderDetailAdminOut(BaseModel):
     kind: OrderKind
     # Taller (E06): la etapa que sigue; nula en las de visita.
     workshop_stage: WorkshopStage | None
-    # E07-10: preventivo o anual; nulo si no la generó un plan de mantenimiento.
-    maintenance_kind: MaintenanceKind | None = None
+    # E07-11: el tipo de mantenimiento (nombre estampado); nulo si no es de mantenimiento.
+    maintenance_template_name: str | None = None
     status: OrderStatus
     created_at: datetime
     client: OrderDetailClientOut

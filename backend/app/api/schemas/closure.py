@@ -11,7 +11,6 @@ from app.domain.work_order import (
     CheckResult,
     ClosureOutcome,
     EquipmentCondition,
-    MaintenanceKind,
     NoSignatureReason,
     NotDoneReason,
     OrderStatus,
@@ -55,8 +54,8 @@ class ClosureOptionsTechnicianOut(BaseModel):
     # Con checklist, falla y reparación se piden solo si un paso "requiere reparación"
     # (E07-08), y requires_failure_repair viene en false.
     checklist: list[ClosureChoiceTechnicianOut] = []
-    # E07-10: preventivo o anual, para titular el checklist; nulo fuera de mantenimiento.
-    maintenance_kind: MaintenanceKind | None = None
+    # E07-11: el tipo de mantenimiento, para titular el checklist; nulo en las demás.
+    maintenance_template_name: str | None = None
 
 
 # Cantidad de un material: mayor que cero, hasta 3 decimales (1,5 kg; 3,2 metros).
@@ -74,7 +73,8 @@ class PartUsageIn(BaseModel):
 
 
 class CheckAnswerIn(BaseModel):
-    """Respuesta a un paso del checklist (E07-06 y E07-08)."""
+    """Respuesta a un ítem del checklist (E07-06, E07-08, E07-11): la observación es
+    opcional, salvo con falla (not_ok)."""
 
     model_config = ConfigDict(extra="forbid")
 

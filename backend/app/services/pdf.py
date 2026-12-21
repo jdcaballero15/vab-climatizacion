@@ -1,4 +1,4 @@
-"""Armado de los PDF: comprobantes de retiro y devolución, informe mensual (E09) y
+"""Armado de los PDF: comprobantes de retiro, devolución y visita, informe mensual (E09) y
 detalle de factura (E04-09).
 
 Funciones puras: reciben los datos ya leídos y devuelven los bytes. Los de E09 nunca llevan
@@ -12,6 +12,7 @@ from io import BytesIO
 from pathlib import Path
 
 from fpdf import FPDF
+from PIL import Image
 
 from app.core.config import Settings
 
@@ -65,6 +66,41 @@ class ReceiptData:
     signature_png: bytes | None
     # Solo la devolución: falla, reparación, observación y materiales, sin precios.
     work_lines: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class CheckLine:
+    """Un ítem del checklist como quedó en la orden: el nombre copiado, nunca la plantilla."""
+
+    name: str
+    # ok, not_ok o not_applicable (CheckResult).
+    result: str
+    observation: str | None
+
+
+@dataclass(frozen=True)
+class VisitReceiptData:
+    """Comprobante de visita (E09-08): el último cierre de la orden con el trabajo hecho."""
+
+    order_number: int
+    client_name: str
+    client_number: str
+    site: str
+    equipment: str | None
+    done_at: datetime
+    crew: str | None
+    technicians: list[str]
+    # Nombre del tipo estampado en la orden; nulo si no es de mantenimiento.
+    maintenance: str | None
+    checks: list[CheckLine]
+    # Falla, reparaciones y materiales, sin precios, de las que no llevan checklist.
+    work_lines: list[str]
+    observation: str | None
+    photos: list[bytes]
+    signer_name: str | None
+    signature_png: bytes | None
+    # Sin firma: el motivo que eligió la escuadrilla.
+    no_signature: str | None
 
 
 @dataclass(frozen=True)
@@ -123,6 +159,8 @@ def _latin(text: str) -> str:
 class _Document(FPDF):
     def __init__(self, title: str, created: datetime, company: CompanyHeader) -> None:
         super().__init__(format="A4")
+        # Las fotos del celular entran en miniatura: se achican al tamaño en que se ven.
+        self.oversized_images = "DOWNSCALE"
         self.set_creation_date(created)
         self.set_title(_latin(title))
         self.set_author(_latin(company.name))
@@ -166,6 +204,11 @@ class _Document(FPDF):
             clean = clean[:-1]
         return clean.rstrip() + "..."
 
+    def line_count(self, text: str, width: float) -> int:
+        """Cuántos renglones ocupa el texto en una celda de ese ancho."""
+        lines = self.multi_cell(width, 5, text, align="L", dry_run=True, output="LINES")
+        return max(1, len(lines)) if isinstance(lines, list) else 1
+
     def output_bytes(self) -> bytes:
         return bytes(self.output())
 
@@ -193,6 +236,118 @@ def build_receipt(data: ReceiptData, company: CompanyHeader = DEFAULT_COMPANY) -
     if data.signature_png:
         pdf.image(BytesIO(data.signature_png), w=60)
     return pdf.output_bytes()
+
+
+# Estado de cada ítem: símbolo de ZapfDingbats (4 = tilde, 8 = cruz), texto y color.
+_CHECK_STATES = {
+    "ok": ("4", "OK", (22, 128, 61)),
+    "not_ok": ("8", "Con falla", (190, 30, 45)),
+    "not_applicable": (None, "No aplica", (110, 110, 110)),
+}
+_CHECK_WIDTHS = (78, 30, 82)
+_LINE = 5
+_PHOTO_HEIGHT = 30
+_SIGNATURE_HEIGHT = 22
+
+
+def build_visit_receipt(data: VisitReceiptData, company: CompanyHeader = DEFAULT_COMPANY) -> bytes:
+    """Comprobante de visita con el trabajo realizado (E09-08). Sale del cierre guardado en
+    la orden; con 13 ítems entra en una A4."""
+    pdf = _Document(f"Comprobante de visita - Orden N° {data.order_number}", data.done_at, company)
+    pdf.field("Cliente", f"{data.client_name} (N° {data.client_number})")
+    pdf.field("Domicilio", data.site)
+    pdf.field("Equipo", data.equipment or "Sin equipo cargado")
+    pdf.field("Fecha", f"{data.done_at:%d/%m/%Y %H:%M}")
+    pdf.field("Escuadrilla", data.crew or "-")
+    pdf.field("Técnicos", ", ".join(data.technicians) or "-")
+    pdf.ln(2)
+    pdf.set_font("Helvetica", "B", 11)
+    pdf.cell(0, 7, "Trabajo realizado", new_x="LMARGIN", new_y="NEXT")
+    if data.maintenance:
+        pdf.field("Tipo", data.maintenance)
+    if data.checks:
+        _check_table(pdf, data.checks)
+    pdf.set_font("Helvetica", "", 10)
+    for line in data.work_lines:
+        pdf.multi_cell(0, 6, _latin(f"- {line}"), new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(1)
+    pdf.field("Observación", data.observation or "-")
+    if data.photos:
+        _photos(pdf, data.photos)
+    pdf.ln(3)
+    if data.signature_png:
+        pdf.field("Firmó", data.signer_name or "-")
+        pdf.image(BytesIO(data.signature_png), h=_SIGNATURE_HEIGHT)
+    else:
+        pdf.field("Sin firma", data.no_signature or "-")
+    return pdf.output_bytes()
+
+
+def _check_table(pdf: _Document, checks: list[CheckLine]) -> None:
+    pdf.ln(1)
+    pdf.set_font("Helvetica", "B", 9)
+    pdf.set_fill_color(235, 241, 248)
+    for width, header in zip(_CHECK_WIDTHS, ("Ítem", "Estado", "Observación"), strict=True):
+        pdf.cell(width, 6, _latin(header), border=1, fill=True)
+    pdf.ln()
+    for check in checks:
+        pdf.set_font("Helvetica", "", 9)
+        observation = _latin(check.observation or "-")
+        name = _latin(check.name)
+        lines = max(
+            pdf.line_count(name, _CHECK_WIDTHS[0]), pdf.line_count(observation, _CHECK_WIDTHS[2])
+        )
+        height = lines * _LINE
+        if pdf.will_page_break(height):
+            pdf.add_page()
+        x, y = pdf.get_x(), pdf.get_y()
+        pdf.rect(x, y, _CHECK_WIDTHS[0], height)
+        pdf.multi_cell(_CHECK_WIDTHS[0], _LINE, name, align="L")
+        pdf.set_xy(x + _CHECK_WIDTHS[0], y)
+        _check_state(pdf, check.result, height)
+        pdf.set_xy(x + _CHECK_WIDTHS[0] + _CHECK_WIDTHS[1], y)
+        pdf.rect(pdf.get_x(), y, _CHECK_WIDTHS[2], height)
+        pdf.set_font("Helvetica", "", 9)
+        pdf.multi_cell(_CHECK_WIDTHS[2], _LINE, observation, align="L")
+        pdf.set_xy(x, y + height)
+    pdf.set_text_color(0, 0, 0)
+    pdf.ln(2)
+
+
+def _check_state(pdf: _Document, result: str, height: float) -> None:
+    symbol, label, color = _CHECK_STATES.get(result, (None, result, (0, 0, 0)))
+    x, y = pdf.get_x(), pdf.get_y()
+    pdf.rect(x, y, _CHECK_WIDTHS[1], height)
+    pdf.set_text_color(*color)
+    pdf.set_x(x + 1)
+    if symbol:
+        pdf.set_font("ZapfDingbats", "", 9)
+        pdf.cell(4, _LINE + 1, symbol)
+    else:
+        pdf.set_font("Helvetica", "B", 9)
+        pdf.cell(4, _LINE + 1, "-")
+    pdf.set_font("Helvetica", "B", 9)
+    pdf.cell(_CHECK_WIDTHS[1] - 5, _LINE + 1, _latin(label))
+    pdf.set_text_color(0, 0, 0)
+
+
+def _photos(pdf: _Document, photos: list[bytes]) -> None:
+    """Las fotos del cierre en una fila, en miniatura y sin deformar."""
+    pdf.ln(1)
+    if pdf.will_page_break(_PHOTO_HEIGHT + 2):
+        pdf.add_page()
+    gap = 3
+    box = (pdf.epw - 4 * gap) / 5
+    x, y = pdf.l_margin, pdf.get_y()
+    for photo in photos[:5]:
+        with Image.open(BytesIO(photo)) as image:
+            ratio = image.width / image.height
+        width, height = min(box, _PHOTO_HEIGHT * ratio), float(_PHOTO_HEIGHT)
+        if width < _PHOTO_HEIGHT * ratio:
+            height = width / ratio
+        pdf.image(BytesIO(photo), x=x, y=y, w=width, h=height)
+        x += width + gap
+    pdf.set_y(y + _PHOTO_HEIGHT)
 
 
 def build_monthly_report(

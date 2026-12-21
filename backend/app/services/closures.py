@@ -121,7 +121,7 @@ async def get_closure_options(
         technicians=[ClosureChoiceTechnicianOut(id=t.id, name=t.full_name) for t in technicians],
         tasks=[ClosureChoiceTechnicianOut(id=t.id, name=t.name) for t in tasks],
         requires_failure_repair=work_type.requires_failure_repair and not checklist,
-        maintenance_kind=order.maintenance_kind,
+        maintenance_template_name=order.maintenance_template_name,
         failures=[
             FailureChoiceTechnicianOut(
                 id=f.id, name=f.name, repairs=repairs_by_failure.get(f.id, [])
@@ -396,7 +396,7 @@ async def _check_items(session: AsyncSession, order: WorkOrder) -> list[WorkOrde
     Si la orden pasó a taller, las etapas se cierran sin checklist: se respondió en la
     visita que la mandó al galpón.
     """
-    if order.maintenance_plan_id is None or order.kind != OrderKind.on_site:
+    if order.maintenance_template_id is None or order.kind != OrderKind.on_site:
         return []
     return await WorkOrderRepository(session).check_items(order.id)
 
@@ -529,7 +529,8 @@ async def _validate(
 def _validate_checklist(
     check_items: list[WorkOrderCheckItem], outcome: ClosureOutcome, data: ClosureCreate
 ) -> bool:
-    """OK / No OK por paso (E07-06). Devuelve si algún paso requiere reparación (E07-08).
+    """OK, Con falla o No aplica por ítem (E07-06, E07-11). Devuelve si algún ítem requiere
+    reparación (E07-08).
 
     Terminada pide todos los pasos. "Requiere otra visita" o "requiere retiro" pueden
     mandarlo, completo, para no perder lo revisado; "no se pudo hacer" no lo lleva.
@@ -552,19 +553,19 @@ def _validate_checklist(
             raise ClosureValidationError(
                 "checklist_observation_required",
                 "checklist",
-                "Escribí qué encontraste en cada paso No OK.",
+                "Escribí qué encontraste en cada ítem con falla.",
             )
-        if answer.result == CheckResult.ok and (
-            answer.observation is not None or answer.requires_repair
-        ):
+        if answer.result != CheckResult.not_ok and answer.requires_repair:
             raise ClosureValidationError(
                 "checklist_ok_with_details",
                 "checklist",
-                'La observación y "requiere reparación" van solo en No OK.',
+                '"Requiere reparación" va solo en un ítem con falla.',
             )
     if (outcome == ClosureOutcome.done or answers) and set(answered) != item_ids:
         raise ClosureValidationError(
-            "checklist_incomplete", "checklist", "Marcá OK o No OK en todos los pasos."
+            "checklist_incomplete",
+            "checklist",
+            "Marcá OK, Con falla o No aplica en todos los ítems.",
         )
     return any(answer.requires_repair for answer in answers)
 
