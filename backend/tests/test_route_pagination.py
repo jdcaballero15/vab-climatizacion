@@ -27,6 +27,7 @@ UNPAGINATED = {
     "/admin/crews": "escuadrillas",
     "/admin/field-technicians": "técnicos de campo",
     "/admin/maintenance/check-steps": "pasos del checklist",
+    "/admin/maintenance/templates": "tipos de mantenimiento",
     # De un solo cliente: sus domicilios, contactos y equipos son pocos.
     "/admin/clients/{client_id}/contacts": "de un cliente",
     "/admin/clients/{client_id}/sites": "de un cliente",

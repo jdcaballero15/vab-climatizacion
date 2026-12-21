@@ -40,6 +40,7 @@ from app.services import billing as billing_service
 from app.services import catalog as catalog_service
 from app.services import clients as clients_service
 from app.services import closures as closures_service
+from app.services import maintenance as maintenance_service
 from app.services import work_orders as work_orders_service
 
 router = APIRouter(prefix="/admin/orders", tags=["órdenes"])
@@ -78,6 +79,16 @@ _CHOICE_ERROR_DETAIL: dict[type[Exception], tuple[int, str, str]] = {
         422,
         "source_order_of_another_client",
         "La orden de reparación tiene que ser del mismo cliente que la de origen.",
+    ),
+    maintenance_service.PlanTemplateNotAvailableError: (
+        422,
+        "template_not_available",
+        "Elegí un tipo de mantenimiento activo.",
+    ),
+    work_orders_service.MaintenanceNeedsOnSiteError: (
+        422,
+        "maintenance_needs_on_site",
+        "El checklist de mantenimiento va en una orden en el lugar, no de taller.",
     ),
 }
 _CHOICE_ERRORS = tuple(_CHOICE_ERROR_DETAIL)

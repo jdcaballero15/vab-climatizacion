@@ -116,14 +116,11 @@ Enum maintenance_frequency {
   annual
 }
 
-Enum maintenance_kind {
-  preventive
-  annual
-}
 
 Enum check_result {
   ok
-  not_ok
+  not_ok [note: 'Con falla']
+  not_applicable [note: 'No aplica (E07-11)']
 }
 
 Enum stock_location_kind {
@@ -293,7 +290,8 @@ Table work_order {
   maintenance_plan_id uuid [ref: > maintenance_plan.id, note: 'Plan que generó la orden (E07-04)']
   source_order_id uuid [ref: > work_order.id, note: 'De reparación abierta desde el cierre de esta orden (E04-13)']
   maintenance_due_on date [note: 'Día de la visita del plan. Único junto con maintenance_plan_id: generar dos veces no duplica. CHECK: los dos nulos o los dos con valor']
-  maintenance_kind maintenance_kind [note: 'E07-10: tipo del plan al generar la orden; nulo fuera de mantenimiento']
+  maintenance_template_id uuid [ref: > maintenance_template.id, note: 'E07-11: tipo de mantenimiento; con tipo, la orden lleva su checklist. Nulo fuera de mantenimiento']
+  maintenance_template_name varchar [note: 'E07-11: nombre del tipo al crear la orden; renombrar el tipo no cambia la orden ni su PDF']
 }
 
 Table work_order_event {
@@ -539,9 +537,19 @@ Table stock_movement {
 
 // ---------- Mantenimiento preventivo ----------
 
+Table maintenance_template {
+  id uuid [pk]
+  code varchar [unique, not null, note: 'PREV_MENSUAL, PREV_ANUAL; un tipo nuevo es una fila, sin tocar código']
+  name varchar [not null, note: 'Lo que ven la oficina, la escuadrilla y el PDF']
+  position int [not null]
+  is_active boolean [not null]
+
+  Note: 'Tipo de mantenimiento con su checklist (E07-11). Reemplaza al enum maintenance_kind de E07-10'
+}
+
 Table maintenance_check_step {
   id uuid [pk]
-  kind maintenance_kind [not null, default: 'preventive', note: 'E07-10: una lista por tipo']
+  template_id uuid [ref: > maintenance_template.id, not null, note: 'Una lista por tipo (E07-10, E07-11)']
   name varchar [not null, note: 'Único por tipo sin distinguir mayúsculas']
   position int [not null]
   is_active boolean [not null, note: 'Quitar un paso lo desactiva (E07-01)']
@@ -565,7 +573,7 @@ Table maintenance_plan {
   id uuid [pk]
   equipment_id uuid [ref: > equipment.id, not null, note: 'Un equipo en un solo plan activo de cada tipo (índice parcial sin fin + control del servicio)']
   work_type_id uuid [ref: > work_type.id, not null]
-  kind maintenance_kind [not null, default: 'preventive', note: 'E07-10: preventivo o anual']
+  template_id uuid [ref: > maintenance_template.id, not null, note: 'Tipo de mantenimiento (E07-11)']
   crew_id uuid [ref: > crew.id, note: 'Escuadrilla que suele ir: viene elegida al asignar']
   every_months int [not null, note: 'CHECK 1 a 24']
   next_due_on date [not null, note: 'Próxima visita. Una semana antes se genera la orden y se corre every_months meses']
@@ -579,8 +587,8 @@ Table work_order_closure_check {
   closure_id uuid [ref: > work_order_closure.id, not null]
   check_item_id uuid [ref: > work_order_check_item.id, not null]
   result check_result [not null]
-  observation text [note: 'Obligatoria en No OK; nula en OK (CHECK)']
-  requires_repair boolean [not null, default: false, note: 'Solo en No OK: el cierre pide falla y reparación (E07-08)']
+  observation text [note: 'Obligatoria con falla (CHECK); opcional en OK y No aplica (E07-11)']
+  requires_repair boolean [not null, default: false, note: 'Solo con falla: el cierre pide falla y reparación (E07-08)']
 
   indexes {
     (closure_id, check_item_id) [pk]
@@ -626,11 +634,11 @@ Table legacy_reference {
 Table order_document {
   id uuid [pk]
   work_order_id uuid [ref: > work_order.id, not null]
-  kind document_kind [not null, note: 'pickup_receipt o delivery_receipt. Uno por orden y tipo (índice parcial)']
+  kind document_kind [not null, note: 'pickup_receipt, delivery_receipt o visit_receipt (E09-08). Uno por orden y tipo (índice parcial)']
   file_id uuid [ref: > stored_file.id, not null, note: 'El PDF en el bucket, bajo documents/']
   created_by uuid [ref: > app_user.id, not null]
 
-  Note: 'Comprobantes de retiro y devolución con la firma, sin precios (E09-01, E09-02)'
+  Note: 'Comprobantes de retiro, devolución y visita, sin precios (E09-01, E09-02, E09-08)'
 }
 
 // ---------- Importación ----------

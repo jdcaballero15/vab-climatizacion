@@ -74,6 +74,8 @@ from app.domain.work_order import (
 from app.services import catalog as catalog_service
 from app.services import clients as clients_service
 from app.services import equipment as equipment_service
+from app.services import maintenance as maintenance_service
+from app.services import maintenance_checklist
 
 
 class WorkOrderNotFoundError(Exception):
@@ -97,6 +99,10 @@ class OrderNotEditableError(Exception):
 
 class OrderHasEquipmentError(Exception):
     """La orden ya tiene equipo: la escuadrilla no agrega otro (E05-15)."""
+
+
+class MaintenanceNeedsOnSiteError(Exception):
+    """Una orden de taller no lleva checklist de mantenimiento (E07-11)."""
 
 
 class WorkTypeInactiveError(Exception):
@@ -161,16 +167,24 @@ async def create_work_order(
         if data.source_order_id is not None
         else None
     )
+    template = None
+    if data.maintenance_template_id is not None:
+        if data.kind != OrderKind.on_site:
+            raise MaintenanceNeedsOnSiteError
+        template = await maintenance_service.active_template(session, data.maintenance_template_id)
 
     order = WorkOrder(
         status=OrderStatus.pending,
         source=OrderSource.manual,
         # E06-01: una de taller arranca en el retiro.
         workshop_stage=WorkshopStage.pickup if data.kind == OrderKind.workshop else None,
-        **data.model_dump(),
+        **data.model_dump(exclude={"maintenance_template_id"}),
     )
+    if template is not None:
+        maintenance_service.stamp_template(order, template)
     session.add(order)
     await session.flush()
+    await maintenance_checklist.copy_to_order(session, order)
     event = WorkOrderEvent(
         work_order_id=order.id,
         event_type=WorkOrderEventType.created,
@@ -317,7 +331,7 @@ async def get_detail(session: AsyncSession, order_id: uuid.UUID) -> WorkOrderDet
         number=order.number,
         kind=order.kind,
         workshop_stage=order.workshop_stage,
-        maintenance_kind=order.maintenance_kind,
+        maintenance_template_name=order.maintenance_template_name,
         status=order.status,
         # Del evento de creación (ADR 0005), no de la columna técnica created_at.
         created_at=await repository.created_at(order.id) or order.created_at,
@@ -464,7 +478,7 @@ def _maintenance_out(
         due_on=order.maintenance_due_on,
         every_months=plan.every_months,
         crew_id=plan.crew_id,
-        kind=order.maintenance_kind or plan.kind,
+        template_name=order.maintenance_template_name,
     )
 
 

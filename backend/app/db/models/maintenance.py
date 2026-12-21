@@ -5,7 +5,6 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     Date,
-    Enum,
     ForeignKey,
     Index,
     Integer,
@@ -16,9 +15,22 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import TimestampedBase
-from app.domain.work_order import MaintenanceKind
 
-MAINTENANCE_KIND = Enum(MaintenanceKind, name="maintenance_kind")
+
+class MaintenanceTemplate(TimestampedBase):
+    """Tipo de mantenimiento con su checklist (E07-11): preventivo mensual, anual, ...
+
+    Son filas, no un enum: un tipo nuevo se agrega en la base sin tocar código. El código
+    (PREV_MENSUAL, PREV_ANUAL) es fijo; el nombre es el que ven la oficina, la escuadrilla
+    y el PDF.
+    """
+
+    __tablename__ = "maintenance_template"
+
+    code: Mapped[str] = mapped_column(String(40), nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
 
 class MaintenancePlan(TimestampedBase):
@@ -37,7 +49,7 @@ class MaintenancePlan(TimestampedBase):
         Index(
             "uq_maintenance_plan_open_equipment",
             "equipment_id",
-            "kind",
+            "template_id",
             unique=True,
             postgresql_where=text("ends_on IS NULL AND deleted_at IS NULL"),
         ),
@@ -47,8 +59,8 @@ class MaintenancePlan(TimestampedBase):
         ForeignKey("equipment.id"), nullable=False, index=True
     )
     work_type_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("work_type.id"), nullable=False)
-    kind: Mapped[MaintenanceKind] = mapped_column(
-        MAINTENANCE_KIND, nullable=False, default=MaintenanceKind.preventive
+    template_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("maintenance_template.id"), nullable=False
     )
     # La que suele ir: viene elegida al asignar, pero la orden nace Pendiente.
     crew_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("crew.id"), nullable=True)
@@ -61,18 +73,18 @@ class MaintenancePlan(TimestampedBase):
 class MaintenanceCheckStep(TimestampedBase):
     """Paso de un checklist de mantenimiento, editable por la oficina (E07-01).
 
-    Hay una lista por tipo de mantenimiento, preventivo y anual (E07-10); sin plantillas
-    por tipo de equipo. Cada orden generada se guarda una copia de los
-    pasos activos (WorkOrderCheckItem): editar la lista no cambia las órdenes ya generadas.
+    Hay una lista por tipo de mantenimiento (E07-10, E07-11); sin plantillas por tipo de
+    equipo. Cada orden guarda una copia de los pasos activos (WorkOrderCheckItem): editar
+    la lista no cambia las órdenes ya creadas.
     """
 
     __tablename__ = "maintenance_check_step"
     __table_args__ = (
-        Index("uq_maintenance_check_step_name", "kind", text("lower(name)"), unique=True),
+        Index("uq_maintenance_check_step_name", "template_id", text("lower(name)"), unique=True),
     )
 
-    kind: Mapped[MaintenanceKind] = mapped_column(
-        MAINTENANCE_KIND, nullable=False, default=MaintenanceKind.preventive
+    template_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("maintenance_template.id"), nullable=False, index=True
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     position: Mapped[int] = mapped_column(Integer, nullable=False)

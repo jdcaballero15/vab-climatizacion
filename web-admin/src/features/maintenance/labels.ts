@@ -1,5 +1,3 @@
-import type { MaintenanceKind } from "./types";
-
 export function everyText(months: number): string {
   return months === 1 ? "Todos los meses" : `Cada ${months} meses`;
 }
@@ -12,10 +10,12 @@ export const SKIP_REASONS: Record<string, string> = {
   work_type_inactive: "el tipo de trabajo está desactivado",
 };
 
-// E07-10: cada tipo tiene su checklist.
-export const KIND_LABELS: Record<MaintenanceKind, string> = {
-  preventive: "Preventivo",
-  annual: "Anual",
-};
+// E07-11: los tipos de mantenimiento son filas de la base; el anual es el único con
+// frecuencia propia al elegirlo.
+export const ANNUAL_CODE = "PREV_ANUAL";
 
-export const KINDS: MaintenanceKind[] = ["preventive", "annual"];
+/** "Mantenimiento preventivo anual" -> "Preventivo anual", para pestañas y tablas. */
+export function templateLabel(name: string): string {
+  const short = name.replace(/^mantenimiento\s+/i, "");
+  return short.charAt(0).toUpperCase() + short.slice(1);
+}

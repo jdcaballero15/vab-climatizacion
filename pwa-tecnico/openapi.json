@@ -5632,7 +5632,7 @@
           "comprobantes e informes"
         ],
         "summary": "Get Receipt",
-        "description": "Comprobante de retiro o devolución (E09-01, E09-02). La primera vez se arma y se\nguarda; después devuelve el mismo archivo. Es POST porque puede crearlo.",
+        "description": "Comprobante de retiro, devolución (E09-01, E09-02) o visita (E09-08). La primera vez\nse arma y se guarda; después devuelve el mismo archivo. Es POST porque puede crearlo.",
         "operationId": "get_receipt_admin_orders__order_id__documents__kind__post",
         "security": [
           {
@@ -7858,6 +7858,37 @@
         ]
       }
     },
+    "/admin/maintenance/templates": {
+      "get": {
+        "tags": [
+          "mantenimiento"
+        ],
+        "summary": "List Templates",
+        "description": "Tipos de mantenimiento activos, en su orden (E07-11).",
+        "operationId": "list_templates_admin_maintenance_templates_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MaintenanceTemplateOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Templates Admin Maintenance Templates Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/admin/maintenance/check-steps": {
       "get": {
         "tags": [
@@ -7872,12 +7903,20 @@
         ],
         "parameters": [
           {
-            "name": "kind",
+            "name": "template_id",
             "in": "query",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/MaintenanceKind",
-              "default": "preventive"
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Template Id"
             }
           },
           {
@@ -8636,16 +8675,17 @@
           "result"
         ],
         "title": "CheckAnswerIn",
-        "description": "Respuesta a un paso del checklist (E07-06 y E07-08)."
+        "description": "Respuesta a un ítem del checklist (E07-06, E07-08, E07-11): la observación es\nopcional, salvo con falla (not_ok)."
       },
       "CheckResult": {
         "type": "string",
         "enum": [
           "ok",
-          "not_ok"
+          "not_ok",
+          "not_applicable"
         ],
         "title": "CheckResult",
-        "description": "Resultado de un paso del checklist de mantenimiento (E07-06)."
+        "description": "Resultado de un ítem del checklist de mantenimiento (E07-06, E07-11)."
       },
       "CheckStepAdminOut": {
         "properties": {
@@ -8654,8 +8694,10 @@
             "format": "uuid",
             "title": "Id"
           },
-          "kind": {
-            "$ref": "#/components/schemas/MaintenanceKind"
+          "template_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Template Id"
           },
           "name": {
             "type": "string",
@@ -8673,7 +8715,7 @@
         "type": "object",
         "required": [
           "id",
-          "kind",
+          "template_id",
           "name",
           "position",
           "is_active"
@@ -8688,9 +8730,17 @@
             "minLength": 1,
             "title": "Name"
           },
-          "kind": {
-            "$ref": "#/components/schemas/MaintenanceKind",
-            "default": "preventive"
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
           }
         },
         "additionalProperties": false,
@@ -8710,9 +8760,17 @@
             "type": "array",
             "title": "Step Ids"
           },
-          "kind": {
-            "$ref": "#/components/schemas/MaintenanceKind",
-            "default": "preventive"
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
           }
         },
         "additionalProperties": false,
@@ -9770,15 +9828,16 @@
             "title": "Checklist",
             "default": []
           },
-          "maintenance_kind": {
+          "maintenance_template_name": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/MaintenanceKind"
+                "type": "string"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Maintenance Template Name"
           }
         },
         "type": "object",
@@ -10614,7 +10673,8 @@
         "type": "string",
         "enum": [
           "pickup_receipt",
-          "delivery_receipt"
+          "delivery_receipt",
+          "visit_receipt"
         ],
         "title": "DocumentKind"
       },
@@ -12268,15 +12328,6 @@
         ],
         "title": "LoginRequest"
       },
-      "MaintenanceKind": {
-        "type": "string",
-        "enum": [
-          "preventive",
-          "annual"
-        ],
-        "title": "MaintenanceKind",
-        "description": "Tipo de mantenimiento (E07-10): cada uno tiene su propio checklist."
-      },
       "MaintenancePlanAdminOut": {
         "properties": {
           "id": {
@@ -12293,8 +12344,8 @@
           "work_type": {
             "$ref": "#/components/schemas/PlanNamedOut"
           },
-          "kind": {
-            "$ref": "#/components/schemas/MaintenanceKind"
+          "template": {
+            "$ref": "#/components/schemas/MaintenanceTemplateOut"
           },
           "crew": {
             "anyOf": [
@@ -12359,7 +12410,7 @@
           "equipment",
           "client",
           "work_type",
-          "kind",
+          "template",
           "crew",
           "every_months",
           "next_due_on",
@@ -12382,9 +12433,17 @@
             "format": "uuid",
             "title": "Work Type Id"
           },
-          "kind": {
-            "$ref": "#/components/schemas/MaintenanceKind",
-            "default": "preventive"
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
           },
           "crew_id": {
             "anyOf": [
@@ -12458,15 +12517,17 @@
             ],
             "title": "Work Type Id"
           },
-          "kind": {
+          "template_id": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/MaintenanceKind"
+                "type": "string",
+                "format": "uuid"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Template Id"
           },
           "crew_id": {
             "anyOf": [
@@ -12592,6 +12653,31 @@
         ],
         "title": "MaintenanceRunOut",
         "description": "Resumen de una corrida (E07-04, criterio 5): qué se generó y qué se omitió."
+      },
+      "MaintenanceTemplateOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name"
+        ],
+        "title": "MaintenanceTemplateOut",
+        "description": "Tipo de mantenimiento (E07-11): PREV_MENSUAL, PREV_ANUAL o los que se sumen."
       },
       "MaterialLineAdminOut": {
         "properties": {
@@ -13376,8 +13462,16 @@
             ],
             "title": "Crew Id"
           },
-          "kind": {
-            "$ref": "#/components/schemas/MaintenanceKind"
+          "template_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Name"
           }
         },
         "type": "object",
@@ -13385,7 +13479,7 @@
           "due_on",
           "every_months",
           "crew_id",
-          "kind"
+          "template_name"
         ],
         "title": "OrderMaintenanceOut",
         "description": "De una orden generada por un plan (E07-04): para cuándo es la visita y la\nescuadrilla que suele ir, que viene elegida al asignar."
@@ -15863,6 +15957,18 @@
               }
             ],
             "title": "Source Order Id"
+          },
+          "maintenance_template_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maintenance Template Id"
           }
         },
         "additionalProperties": false,
@@ -15900,15 +16006,16 @@
               }
             ]
           },
-          "maintenance_kind": {
+          "maintenance_template_name": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/MaintenanceKind"
+                "type": "string"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Maintenance Template Name"
           },
           "status": {
             "$ref": "#/components/schemas/OrderStatus"

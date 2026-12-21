@@ -8,8 +8,9 @@ import { activeSites } from "../orders/formValues";
 import { businessToday } from "../orders/labels";
 import { SitePicker } from "../orders/SitePicker";
 import { useWorkTypes } from "../work-types/useWorkTypes";
-import { EVERY_OPTIONS, everyText, KIND_LABELS, KINDS } from "./labels";
-import type { MaintenanceKind, MaintenancePlan } from "./types";
+import { ANNUAL_CODE, EVERY_OPTIONS, everyText, templateLabel } from "./labels";
+import type { MaintenancePlan } from "./types";
+import { useMaintenanceTemplates } from "./useChecklist";
 import { useCreatePlan, useUpdatePlan } from "./useMaintenance";
 
 // El tipo de trabajo que se propone para los planes nuevos (el de mantenimiento de Persat).
@@ -22,7 +23,8 @@ interface PlanFormProps {
 }
 
 interface Values {
-  kind: MaintenanceKind;
+  /** Vacío: el primer tipo de la lista (preventivo mensual). */
+  templateId: string;
   workTypeId: string;
   crewId: string;
   everyMonths: number;
@@ -33,7 +35,7 @@ interface Values {
 
 function initialValues(plan: MaintenancePlan | undefined): Values {
   return {
-    kind: plan?.kind ?? "preventive",
+    templateId: plan?.template.id ?? "",
     workTypeId: plan?.work_type.id ?? "",
     crewId: plan?.crew?.id ?? "",
     everyMonths: plan?.every_months ?? 3,
@@ -61,6 +63,8 @@ export function PlanForm({ plan, onDone }: PlanFormProps) {
   const site = active.length === 1 ? active[0].id : siteId;
   const equipment = useEquipment(client?.id ?? "", site || null);
   const workTypes = useWorkTypes(false);
+  const templates = useMaintenanceTemplates();
+  const templateId = values.templateId || templates.data?.[0]?.id || "";
   const crews = useCrews(false);
   const create = useCreatePlan();
   const update = useUpdatePlan(plan?.id ?? "");
@@ -88,7 +92,7 @@ export function PlanForm({ plan, onDone }: PlanFormProps) {
     }
     const common = {
       work_type_id: workTypeId,
-      kind: values.kind,
+      ...(templateId ? { template_id: templateId } : {}),
       crew_id: values.crewId || null,
       every_months: values.everyMonths,
       next_due_on: values.nextDueOn,
@@ -156,16 +160,21 @@ export function PlanForm({ plan, onDone }: PlanFormProps) {
         <label htmlFor={`${prefix}-kind`}>Tipo de mantenimiento</label>
         <select
           id={`${prefix}-kind`}
-          value={values.kind}
+          value={templateId}
           onChange={(event) => {
-            const kind = event.target.value as MaintenanceKind;
+            const chosen = templates.data?.find((item) => item.id === event.target.value);
+            const changes = { templateId: event.target.value };
             // El anual se propone cada 12 meses mientras la frecuencia no se haya elegido.
-            set(everyTouched ? { kind } : { kind, everyMonths: kind === "annual" ? 12 : 3 });
+            set(
+              everyTouched
+                ? changes
+                : { ...changes, everyMonths: chosen?.code === ANNUAL_CODE ? 12 : 3 },
+            );
           }}
         >
-          {KINDS.map((kind) => (
-            <option key={kind} value={kind}>
-              {KIND_LABELS[kind]}
+          {(templates.data ?? []).map((item) => (
+            <option key={item.id} value={item.id}>
+              {templateLabel(item.name)}
             </option>
           ))}
         </select>

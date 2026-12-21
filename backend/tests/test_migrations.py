@@ -671,6 +671,130 @@ def test_migracion_de_mantenimiento_preventivo_y_anual() -> None:
         command.downgrade(cfg, "base")
 
 
+# E07-11: el tipo pasa a la tabla de plantillas (preventivo a PREV_MENSUAL, anual a
+# PREV_ANUAL), las órdenes guardan el nombre del tipo y conservan su checklist y sus
+# respuestas; se cargan los checklists reales y los genéricos quedan inactivos.
+def test_migracion_de_plantillas_de_mantenimiento() -> None:
+    cfg = _alembic_config()
+    _reset_database()
+
+    command.upgrade(cfg, "61bf3bd380c4")
+    try:
+        datos = (
+            "INSERT INTO app_user (id, email, full_name, role, password_hash, is_active) "
+            "VALUES (gen_random_uuid(), 'cel@ot-demo.com', 'Cel', 'technician', 'x', true);"
+            "INSERT INTO client (id, number, name, segment) "
+            "VALUES (gen_random_uuid(), '1', 'Ficticio', 'unclassified');"
+            "INSERT INTO client_site (id, client_id, address, is_active) "
+            "SELECT gen_random_uuid(), id, 'Calle 1', true FROM client;"
+            "INSERT INTO equipment (id, client_site_id, equipment_type_id, internal_code, "
+            "location_note) SELECT gen_random_uuid(), s.id, t.id, c.code, 'Sala' "
+            "FROM client_site s, (SELECT id FROM equipment_type LIMIT 1) t, "
+            "(VALUES ('EA1'), ('EA2')) c(code);"
+            "INSERT INTO maintenance_plan (id, equipment_id, work_type_id, every_months, "
+            "next_due_on, kind) SELECT gen_random_uuid(), e.id, w.id, "
+            "CASE e.internal_code WHEN 'EA1' THEN 12 ELSE 1 END, current_date, "
+            "CASE e.internal_code WHEN 'EA1' THEN 'annual'::maintenance_kind "
+            "ELSE 'preventive'::maintenance_kind END "
+            "FROM equipment e, (SELECT id FROM work_type LIMIT 1) w;"
+            "INSERT INTO work_order (id, kind, source, status, client_id, client_site_id, "
+            "equipment_id, work_type_id, maintenance_plan_id, maintenance_due_on, "
+            "maintenance_kind) SELECT gen_random_uuid(), 'on_site', 'maintenance', 'done', "
+            "s.client_id, s.id, p.equipment_id, p.work_type_id, p.id, current_date, p.kind "
+            "FROM client_site s, maintenance_plan p;"
+            # La orden preventiva, cerrada con el checklist genérico de antes.
+            "INSERT INTO work_order_check_item (id, work_order_id, step_id, position, name) "
+            "SELECT gen_random_uuid(), o.id, st.id, st.position, st.name "
+            "FROM work_order o, maintenance_check_step st "
+            "WHERE o.maintenance_kind = 'preventive' AND st.kind = 'preventive' "
+            "AND st.is_active;"
+            "INSERT INTO work_order_closure (id, work_order_id, closed_by, outcome, "
+            "idempotency_key) SELECT gen_random_uuid(), o.id, u.id, 'done', gen_random_uuid() "
+            "FROM work_order o, app_user u WHERE o.maintenance_kind = 'preventive';"
+            "INSERT INTO work_order_closure_check (closure_id, check_item_id, result, "
+            "observation, requires_repair) SELECT c.id, i.id, "
+            "CASE i.position WHEN 1 THEN 'not_ok'::check_result ELSE 'ok'::check_result END, "
+            "CASE i.position WHEN 1 THEN 'Bandeja tapada' END, false "
+            "FROM work_order_closure c JOIN work_order_check_item i "
+            "ON i.work_order_id = c.work_order_id"
+        )
+        _execute(*datos.split(";"))
+        viejos = _names("SELECT name FROM work_order_check_item")
+        respuestas = (
+            "SELECT i.name || ' ' || k.result || ' ' || coalesce(k.observation, '-') "
+            "FROM work_order_closure_check k JOIN work_order_check_item i "
+            "ON i.id = k.check_item_id"
+        )
+        antes = _names(respuestas)
+        assert len(antes) == 6
+
+        command.upgrade(cfg, "da6ba63b60d3")
+
+        assert _names("SELECT code || ' ' || name FROM maintenance_template") == [
+            "PREV_ANUAL Mantenimiento preventivo anual",
+            "PREV_MENSUAL Mantenimiento preventivo mensual",
+        ]
+        assert _names(
+            "SELECT p.every_months || ' ' || t.code FROM maintenance_plan p "
+            "JOIN maintenance_template t ON t.id = p.template_id"
+        ) == ["1 PREV_MENSUAL", "12 PREV_ANUAL"]
+        assert _names(
+            "SELECT t.code || ' ' || o.maintenance_template_name FROM work_order o "
+            "JOIN maintenance_template t ON t.id = o.maintenance_template_id"
+        ) == [
+            "PREV_ANUAL Mantenimiento preventivo anual",
+            "PREV_MENSUAL Mantenimiento preventivo mensual",
+        ]
+        # La orden vieja conserva su checklist y sus respuestas tal cual.
+        assert _names("SELECT name FROM work_order_check_item") == viejos
+        assert _names(respuestas) == antes
+        activos = (
+            "SELECT s.position || ' ' || s.name FROM maintenance_check_step s "
+            "JOIN maintenance_template t ON t.id = s.template_id "
+            "WHERE s.is_active AND t.code = '{}'"
+        )
+        mensual = _names(activos.format("PREV_MENSUAL"))
+        assert len(mensual) == 5
+        assert "0 Limpieza de filtros" in mensual
+        anual = _names(activos.format("PREV_ANUAL"))
+        assert len(anual) == 13
+        assert "12 Control de aspas y turbina" in anual
+        assert "Revisión del drenaje" not in _names(
+            "SELECT name FROM maintenance_check_step WHERE is_active"
+        )
+        assert _names("SELECT unnest(enum_range(NULL::check_result))::text") == [
+            "not_applicable",
+            "not_ok",
+            "ok",
+        ]
+
+        command.downgrade(cfg, "61bf3bd380c4")
+        assert _names("SELECT p.every_months || ' ' || p.kind FROM maintenance_plan p") == [
+            "1 preventive",
+            "12 annual",
+        ]
+        assert _names("SELECT maintenance_kind::text FROM work_order") == ["annual", "preventive"]
+        assert _names(respuestas) == antes
+        assert (
+            _names("SELECT tablename FROM pg_tables WHERE tablename = 'maintenance_template'") == []
+        )
+
+        # Con una respuesta "No aplica", el downgrade no puede volver atrás.
+        command.upgrade(cfg, "da6ba63b60d3")
+        _execute(
+            "UPDATE work_order_closure_check SET result = 'not_applicable' "
+            "WHERE observation IS NULL AND check_item_id IN "
+            "(SELECT id FROM work_order_check_item WHERE position = 0)"
+        )
+        with pytest.raises(RuntimeError, match="No aplica"):
+            command.downgrade(cfg, "61bf3bd380c4")
+        _execute(
+            "UPDATE work_order_closure_check SET result = 'ok' WHERE result = 'not_applicable'"
+        )
+    finally:
+        command.downgrade(cfg, "base")
+
+
 # E05-16: la reparación de cada cierre pasa a la tabla de reparaciones del cierre; el
 # downgrade la devuelve a work_order_closure.repair_id.
 def test_migracion_de_varias_reparaciones_por_cierre() -> None:

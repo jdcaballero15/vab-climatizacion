@@ -1183,7 +1183,7 @@ describe("ClosurePage materiales", () => {
     expect(sent[0].parts).toEqual([]);
   });
 
-  // E07-06 y E07-08: checklist de una orden de mantenimiento.
+  // E07-06, E07-08 y E07-11: checklist de una orden de mantenimiento.
   describe("checklist de mantenimiento", () => {
     const FILTROS = "c1000000-0000-4000-8000-000000000001";
     const DRENAJE = "c1000000-0000-4000-8000-000000000002";
@@ -1206,29 +1206,57 @@ describe("ClosurePage materiales", () => {
       await click("No quiso firmar");
     }
 
-    // E07-10: el título dice si la visita es preventiva o anual.
-    it("titula el checklist según el tipo de mantenimiento", async () => {
-      stubApi(undefined, conChecklist);
-      renderClosure();
-
-      expect(
-        await screen.findByRole("heading", { name: /Checklist preventivo/ }),
-      ).toBeInTheDocument();
-    });
-
-    it("titula el checklist anual", async () => {
+    // E07-10 y E07-11: el título dice el tipo de mantenimiento de la orden.
+    it("titula el checklist con el tipo de mantenimiento", async () => {
       stubApi(undefined, () =>
         json(
           options({
             requires_failure_repair: false,
-            maintenance_kind: "annual",
+            maintenance_template_name: "Mantenimiento preventivo anual",
             checklist: [{ id: FILTROS, name: "Limpieza de filtros" }],
           }),
         ),
       );
       renderClosure();
 
-      expect(await screen.findByRole("heading", { name: /Checklist anual/ })).toBeInTheDocument();
+      expect(
+        await screen.findByRole("heading", { name: /Checklist · Preventivo anual/ }),
+      ).toBeInTheDocument();
+    });
+
+    // E07-11: No aplica, y observación opcional en OK y No aplica.
+    it("manda No aplica y la observación opcional", async () => {
+      const sent = stubApi(undefined, conChecklist);
+      renderClosure();
+      await screen.findByRole("list", { name: "Checklist de mantenimiento" });
+
+      await fillMaintenance();
+      await user.click(within(paso("Limpieza de filtros")).getByRole("button", { name: "OK" }));
+      await user.click(
+        within(paso("Revisión del drenaje")).getByRole("button", { name: "No aplica" }),
+      );
+      const item = screen
+        .getAllByRole("listitem")
+        .find((li) => li.textContent?.startsWith("Limpieza de filtros"));
+      await user.click(within(item!).getByRole("button", { name: "+ Agregar observación" }));
+      await user.type(within(item!).getByLabelText("Observación (opcional)"), "Mucho polvo");
+      await click("Finalizar orden");
+
+      await screen.findByRole("heading", { name: /Lista: Orden N° 3 cerrada/ });
+      expect(sent[0]?.checklist).toEqual([
+        {
+          check_item_id: FILTROS,
+          result: "ok",
+          observation: "Mucho polvo",
+          requires_repair: false,
+        },
+        {
+          check_item_id: DRENAJE,
+          result: "not_applicable",
+          observation: null,
+          requires_repair: false,
+        },
+      ]);
     });
 
     it("no deja enviar con pasos sin marcar y marca cuáles faltan", async () => {
@@ -1240,16 +1268,18 @@ describe("ClosurePage materiales", () => {
       await user.click(within(paso("Limpieza de filtros")).getByRole("button", { name: "OK" }));
       await click("Finalizar orden");
 
-      expect(screen.getByRole("alert")).toHaveTextContent("Marcá OK o No OK en todos los pasos.");
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Marcá OK, Con falla o No aplica en todos los ítems.",
+      );
       const pasos = within(
         screen.getByRole("list", { name: "Checklist de mantenimiento" }),
       ).getAllByRole("listitem");
-      expect(pasos[0]).not.toHaveTextContent("Marcá OK o No OK.");
-      expect(pasos[1]).toHaveTextContent("Marcá OK o No OK.");
+      expect(pasos[0]).not.toHaveTextContent("Marcá OK, Con falla o No aplica.");
+      expect(pasos[1]).toHaveTextContent("Marcá OK, Con falla o No aplica.");
       expect(sent).toHaveLength(0);
     });
 
-    it("sin pasos No OK no pide falla ni reparación", async () => {
+    it("sin ítems con falla no pide falla ni reparación", async () => {
       const sent = stubApi(undefined, conChecklist);
       renderClosure();
       await screen.findByRole("list", { name: "Checklist de mantenimiento" });
@@ -1267,19 +1297,21 @@ describe("ClosurePage materiales", () => {
       ]);
     });
 
-    it("No OK pide qué encontraron y requiere reparación pide la falla", async () => {
+    it("Con falla pide qué encontraron y requiere reparación pide la falla", async () => {
       const sent = stubApi(undefined, conChecklist);
       renderClosure();
       await screen.findByRole("list", { name: "Checklist de mantenimiento" });
 
       await fillMaintenance();
       await user.click(within(paso("Limpieza de filtros")).getByRole("button", { name: "OK" }));
-      await user.click(within(paso("Revisión del drenaje")).getByRole("button", { name: "No OK" }));
+      await user.click(
+        within(paso("Revisión del drenaje")).getByRole("button", { name: "Con falla" }),
+      );
       await click("Requiere reparación");
       await click("Finalizar orden");
 
       const alerta = screen.getByRole("alert");
-      expect(alerta).toHaveTextContent("Escribí qué encontraste en cada paso No OK.");
+      expect(alerta).toHaveTextContent("Escribí qué encontraste en cada ítem con falla.");
       expect(alerta).toHaveTextContent("Elegí la falla.");
       expect(sent).toHaveLength(0);
 

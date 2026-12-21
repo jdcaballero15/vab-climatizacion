@@ -9,15 +9,24 @@ from app.db.models.catalog import EquipmentType, WorkType
 from app.db.models.client import Client, ClientSite
 from app.db.models.crew import Crew
 from app.db.models.equipment import Equipment
-from app.db.models.maintenance import MaintenanceCheckStep, MaintenancePlan
+from app.db.models.maintenance import MaintenanceCheckStep, MaintenancePlan, MaintenanceTemplate
 from app.db.models.work_order import WorkOrder
 from app.db.repository import BaseRepository
-from app.domain.work_order import OPEN_STATUSES, MaintenanceKind
+from app.domain.work_order import OPEN_STATUSES
 
-# Plan, equipo, nombre del tipo de equipo, cliente, domicilio, tipo de trabajo, escuadrilla
-# (nula sin escuadrilla) y la última orden generada sin cerrar (nula si no hay).
+# Plan, equipo, nombre del tipo de equipo, cliente, domicilio, tipo de trabajo, tipo de
+# mantenimiento, escuadrilla (nula sin escuadrilla) y la última orden generada sin cerrar
+# (nula si no hay).
 type PlanRow = Row[
-    MaintenancePlan, Equipment, str, Client, ClientSite, WorkType, Crew | None, WorkOrder | None
+    MaintenancePlan,
+    Equipment,
+    str,
+    Client,
+    ClientSite,
+    WorkType,
+    MaintenanceTemplate,
+    Crew | None,
+    WorkOrder | None,
 ]
 
 
@@ -52,13 +61,21 @@ class MaintenancePlanRepository(BaseRepository[MaintenancePlan]):
         stmt = (
             self._select()
             .add_columns(
-                Equipment, EquipmentType.name, Client, ClientSite, WorkType, Crew, open_order
+                Equipment,
+                EquipmentType.name,
+                Client,
+                ClientSite,
+                WorkType,
+                MaintenanceTemplate,
+                Crew,
+                open_order,
             )
             .join(Equipment, Equipment.id == self.model.equipment_id)
             .join(EquipmentType, EquipmentType.id == Equipment.equipment_type_id)
             .join(ClientSite, ClientSite.id == Equipment.client_site_id)
             .join(Client, Client.id == ClientSite.client_id)
             .join(WorkType, WorkType.id == self.model.work_type_id)
+            .join(MaintenanceTemplate, MaintenanceTemplate.id == self.model.template_id)
             .outerjoin(Crew, Crew.id == self.model.crew_id)
             .outerjoin(open_order, true())
             .order_by(self.model.next_due_on, Equipment.internal_code)
@@ -75,14 +92,14 @@ class MaintenancePlanRepository(BaseRepository[MaintenancePlan]):
     async def equipment_has_active_plan(
         self,
         equipment_id: uuid.UUID,
-        kind: MaintenanceKind,
+        template_id: uuid.UUID,
         today: date,
         *,
         exclude: uuid.UUID | None = None,
     ) -> bool:
         conditions = [
             self.model.equipment_id == equipment_id,
-            self.model.kind == kind,
+            self.model.template_id == template_id,
             self.model.deleted_at.is_(None),
             self._active(today),
         ]
@@ -117,26 +134,44 @@ class MaintenancePlanRepository(BaseRepository[MaintenancePlan]):
         return {plan.id: plan for plan in result.scalars()}
 
 
+class MaintenanceTemplateRepository(BaseRepository[MaintenanceTemplate]):
+    model = MaintenanceTemplate
+
+    async def list_active(self) -> Sequence[MaintenanceTemplate]:
+        stmt = self._select().where(self.model.is_active.is_(True))
+        result = await self.session.execute(stmt.order_by(self.model.position, self.model.name))
+        return result.scalars().all()
+
+    async def get_active(self, template_id: uuid.UUID | None) -> MaintenanceTemplate | None:
+        """La plantilla activa con ese id; sin id, la primera (preventivo mensual), para los
+        clientes que todavía no mandan el tipo."""
+        if template_id is None:
+            templates = await self.list_active()
+            return templates[0] if templates else None
+        template = await self.get(template_id)
+        return template if template is not None and template.is_active else None
+
+
 class CheckStepRepository(BaseRepository[MaintenanceCheckStep]):
     model = MaintenanceCheckStep
 
     async def list_by_status(
-        self, kind: MaintenanceKind, *, include_inactive: bool
+        self, template_id: uuid.UUID, *, include_inactive: bool
     ) -> Sequence[MaintenanceCheckStep]:
-        stmt = self._select().where(self.model.kind == kind)
+        stmt = self._select().where(self.model.template_id == template_id)
         if not include_inactive:
             stmt = stmt.where(self.model.is_active.is_(True))
         result = await self.session.execute(stmt.order_by(self.model.position, self.model.name))
         return result.scalars().all()
 
-    async def get_by_name(self, kind: MaintenanceKind, name: str) -> MaintenanceCheckStep | None:
+    async def get_by_name(self, template_id: uuid.UUID, name: str) -> MaintenanceCheckStep | None:
         stmt = self._select().where(
-            self.model.kind == kind, func.lower(self.model.name) == func.lower(name)
+            self.model.template_id == template_id, func.lower(self.model.name) == func.lower(name)
         )
         return (await self.session.execute(stmt)).scalar_one_or_none()
 
-    async def next_position(self, kind: MaintenanceKind) -> int:
+    async def next_position(self, template_id: uuid.UUID) -> int:
         stmt = select(func.coalesce(func.max(self.model.position) + 1, 0)).where(
-            self.model.kind == kind, self.model.deleted_at.is_(None)
+            self.model.template_id == template_id, self.model.deleted_at.is_(None)
         )
         return int((await self.session.execute(stmt)).scalar_one())

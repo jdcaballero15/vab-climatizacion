@@ -369,7 +369,7 @@ describe("checklist", () => {
     const revisit = draft({ outcome: "needs_revisit", observation: "Falta repuesto" });
     expect(missingFields(revisit, MANT).checklist).toBeUndefined();
     expect(missingFields({ ...revisit, checklist: { s1: ok } }, MANT).checklist).toBe(
-      "Marcá OK o No OK en todos los pasos.",
+      "Marcá OK, Con falla o No aplica en todos los ítems.",
     );
   });
 

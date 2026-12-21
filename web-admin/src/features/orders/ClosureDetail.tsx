@@ -12,6 +12,13 @@ import type { ClosureDetail as Closure, OrderListItem } from "./types";
 import { useOrderClosure } from "./useOrders";
 
 /** Lo que cargó la escuadrilla al cerrar, para revisarlo antes de facturar (E04-08). */
+/** Estado de cada ítem del checklist (E07-11). */
+const CHECK_RESULT_LABELS: Record<Closure["checklist"][number]["result"], string> = {
+  ok: "OK",
+  not_ok: "Con falla",
+  not_applicable: "No aplica",
+};
+
 export function ClosureDetail({ order }: { order: Pick<OrderListItem, "id" | "number"> }) {
   const closure = useOrderClosure(order.id);
   const label = `Cierre de la orden N° ${order.number}`;
@@ -79,12 +86,12 @@ export function ClosureDetail({ order }: { order: Pick<OrderListItem, "id" | "nu
         <div>
           <dt>Checklist</dt>
           <dd>
-            {/* E07-06 y E07-08: cada paso con su resultado; lo No OK, con lo que encontraron. */}
+            {/* E07-06, E07-08 y E07-11: cada ítem con su resultado y la observación, si hay. */}
             <ul className="orders__closure-checklist" aria-label="Checklist del mantenimiento">
               {data.checklist.map((check) => (
                 <li key={check.name}>
                   <span className={`badge badge--check-${check.result}`}>
-                    {check.result === "ok" ? "OK" : "No OK"}
+                    {CHECK_RESULT_LABELS[check.result]}
                   </span>{" "}
                   {check.name}
                   {check.observation && <span>: {check.observation}</span>}

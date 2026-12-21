@@ -1,4 +1,5 @@
-"""E09-01 y E09-02: comprobantes de retiro y devolución; E09-04: informe mensual.
+"""E09-01 y E09-02: comprobantes de retiro y devolución; E09-04: informe mensual; E09-08:
+comprobante de visita con el trabajo realizado.
 
 El bucket es un falso en memoria: el PDF se arma en el servidor y no hace falta MinIO.
 """
@@ -22,21 +23,29 @@ from app.core.config import Settings
 from app.core.sensitive_fields import FORBIDDEN_TECHNICIAN_FIELDS
 from app.core.storage import get_storage
 from app.db.models.catalog import Failure, Repair
+from app.db.models.crew import FieldTechnician
 from app.db.models.document import OrderDocument
+from app.db.models.maintenance import MaintenanceCheckStep
 from app.db.models.part import Part, PartUsage
 from app.db.models.signature import Signature
 from app.db.models.stored_file import StoredFile
 from app.db.models.user import User, UserRole
 from app.db.models.work_order import (
     WorkOrder,
+    WorkOrderCheckItem,
     WorkOrderClosure,
+    WorkOrderClosureCheck,
+    WorkOrderClosurePhoto,
     WorkOrderClosureRepair,
+    WorkOrderClosureTechnician,
     WorkOrderEvent,
 )
 from app.db.session import SessionLocal, engine
 from app.domain.work_order import (
+    CheckResult,
     ClosureOutcome,
     EquipmentCondition,
+    NoSignatureReason,
     OrderKind,
     OrderStatus,
     SignaturePurpose,
@@ -50,7 +59,13 @@ from tests.factories import make_user
 from tests.test_work_order_closure_admin import ORDERS_URL, TABLES, Mundo, _auth, _orden, _seed
 
 mundo = cierre.mundo
-DOCUMENT_TABLES = [*TABLES, OrderDocument.__table__]
+DOCUMENT_TABLES = [
+    *TABLES,
+    OrderDocument.__table__,
+    MaintenanceCheckStep.__table__,
+    WorkOrderCheckItem.__table__,
+    WorkOrderClosureCheck.__table__,
+]
 
 
 @pytest.fixture
@@ -60,7 +75,7 @@ async def schema() -> AsyncGenerator[None, None]:
     yield
     async with engine.begin() as conn:
         await conn.run_sync(User.metadata.drop_all, tables=list(reversed(DOCUMENT_TABLES)))
-        for enum_type in (*cierre.ENUM_TYPES, "document_kind"):
+        for enum_type in (*cierre.ENUM_TYPES, "document_kind", "check_result"):
             await conn.execute(text(f"DROP TYPE IF EXISTS {enum_type}"))
         await conn.execute(text("DROP SEQUENCE IF EXISTS work_order_number_seq"))
 
@@ -260,7 +275,13 @@ def test_el_pdf_no_lleva_precios_y_trae_el_trabajo() -> None:
     )
     assert contenido.startswith(b"%PDF")
     # Sin precios por construcción: los datos de los PDF no tienen dónde llevarlos.
-    for data_class in (pdf.ReceiptData, pdf.ReportLine, pdf.MonthlyReportData):
+    for data_class in (
+        pdf.ReceiptData,
+        pdf.ReportLine,
+        pdf.MonthlyReportData,
+        pdf.VisitReceiptData,
+        pdf.CheckLine,
+    ):
         nombres = {campo.name for campo in fields(data_class)}
         assert not nombres & FORBIDDEN_TECHNICIAN_FIELDS
 
@@ -421,3 +442,226 @@ async def test_permisos(mundo: Mundo, storage: FakeStorage) -> None:
     assert tecnico_comprobante.status_code == 403
     assert tecnico_informe.status_code == 403
     assert direccion_informe.status_code in (200, 409)
+
+
+# ---- E09-08: comprobante de visita ----
+
+ANUAL = [
+    "Limpieza de filtros",
+    "Limpieza de carcasa unidad interior",
+    "Control de vibraciones",
+    "Control de descarga",
+    "Control de funcionamiento general",
+    "Control de capacitor de compresor",
+    "Control de capacitor de placa",
+    "Lavado de unidad evaporadora",
+    "Lavado de unidad condensadora",
+    "Control de gas refrigerante",
+    "Control de compresor",
+    "Control de forzador",
+    "Control de aspas y turbina",
+]
+
+
+def _jpg() -> bytes:
+    buffer = BytesIO()
+    Image.new("RGB", (1600, 1200), "skyblue").save(buffer, format="JPEG")
+    return buffer.getvalue()
+
+
+async def _archivo(m: Mundo, storage: FakeStorage, contenido: bytes, tipo: str) -> StoredFile:
+    archivo = StoredFile(
+        purpose="closure_photo",
+        object_key=f"closures/{uuid.uuid4()}",
+        content_type=tipo,
+        size_bytes=len(contenido),
+        uploaded_by=m.celular.id,
+        confirmed_at=datetime.now(UTC),
+    )
+    await _seed([archivo])
+    storage.objects[archivo.object_key] = contenido
+    return archivo
+
+
+async def _visita(
+    m: Mundo,
+    storage: FakeStorage,
+    *,
+    outcome: ClosureOutcome = ClosureOutcome.done,
+    firma: bool = True,
+) -> WorkOrder:
+    """Orden de mantenimiento anual cerrada en el lugar con los 13 ítems, dos fotos y firma."""
+    orden = await _orden(m, OrderStatus.done)
+    async with SessionLocal() as session:
+        await session.execute(
+            update(WorkOrder)
+            .where(WorkOrder.id == orden.id)
+            .values(maintenance_template_name="Mantenimiento preventivo anual")
+        )
+        await session.commit()
+    items = [
+        WorkOrderCheckItem(work_order_id=orden.id, position=posicion, name=nombre)
+        for posicion, nombre in enumerate(ANUAL)
+    ]
+    closure = WorkOrderClosure(
+        work_order_id=orden.id,
+        closed_by=m.celular.id,
+        closed_at=datetime(2026, 12, 18, 14, 45, tzinfo=UTC),
+        idempotency_key=uuid.uuid4(),
+        outcome=outcome,
+        equipment_condition=EquipmentCondition.working if outcome == ClosureOutcome.done else None,
+        observation="Se dejó el equipo funcionando y limpio.",
+        no_signature_reason=None if firma else NoSignatureReason.client_absent,
+    )
+    await _seed([*items, closure])
+    if outcome != ClosureOutcome.done:
+        return orden
+    respuestas = []
+    for item in items:
+        if item.name == "Control de capacitor de compresor":
+            respuestas.append((item, CheckResult.not_ok, "Capacitor hinchado, cambiar"))
+        elif item.name == "Control de gas refrigerante":
+            respuestas.append((item, CheckResult.not_applicable, None))
+        else:
+            respuestas.append((item, CheckResult.ok, None))
+    fotos = [await _archivo(m, storage, _jpg(), "image/jpeg") for _ in range(2)]
+    ana = FieldTechnician(full_name="Ana Ficticia")
+    await _seed([ana])
+    await _seed(
+        [
+            *(
+                WorkOrderClosureCheck(
+                    closure_id=closure.id, check_item_id=i.id, result=r, observation=o
+                )
+                for i, r, o in respuestas
+            ),
+            *(
+                WorkOrderClosurePhoto(closure_id=closure.id, file_id=foto.id, position=n)
+                for n, foto in enumerate(fotos)
+            ),
+            WorkOrderClosureTechnician(closure_id=closure.id, field_technician_id=ana.id),
+        ]
+    )
+    if firma:
+        archivo = await _archivo(m, storage, _png(), "image/png")
+        await _seed(
+            [
+                Signature(
+                    closure_id=closure.id,
+                    purpose=SignaturePurpose.closure,
+                    signer_name="Rosa Ficticia",
+                    image_file_id=archivo.id,
+                )
+            ]
+        )
+    return orden
+
+
+def _paginas(contenido: bytes) -> int:
+    return len(re.findall(rb"/Type\s*/Page\b", contenido))
+
+
+async def test_comprobante_de_visita_con_el_trabajo_realizado(
+    mundo: Mundo, storage: FakeStorage
+) -> None:
+    m = mundo
+    orden = await _visita(m, storage)
+    url = f"{ORDERS_URL}/{orden.id}/documents/visit_receipt"
+
+    primero = await _call(m.admin, "POST", url)
+    segundo = await _call(m.admin, "POST", url)
+
+    assert primero.status_code == 200, primero.text
+    assert primero.json() == segundo.json()
+    [contenido] = [data for key, data in storage.objects.items() if key.startswith("documents/")]
+    texto = _texto(contenido)
+    for esperado in (
+        "Comprobante de visita",
+        "Trabajo realizado",
+        "Mantenimiento preventivo anual",
+        "Control de aspas y turbina",
+        "Con falla",
+        "Capacitor hinchado, cambiar",
+        "No aplica",
+        "Se dejó el equipo funcionando y limpio.",
+        "Rosa Ficticia",
+        "Ana Ficticia",
+        "18/12/2026",
+    ):
+        assert esperado.encode("latin-1") in texto, esperado
+    # Los 13 ítems, las fotos y la firma entran en una A4.
+    assert _paginas(contenido) == 1
+
+
+async def test_el_comprobante_lee_la_copia_de_la_orden(mundo: Mundo, storage: FakeStorage) -> None:
+    """Sale de los nombres copiados en la orden: no hay plantilla en juego (E07-11)."""
+    m = mundo
+    orden = await _visita(m, storage)
+    async with SessionLocal() as session:
+        await session.execute(
+            update(WorkOrderCheckItem)
+            .where(WorkOrderCheckItem.name == "Control de forzador")
+            .values(name="Forzador según la orden")
+        )
+        await session.commit()
+
+    response = await _call(m.admin, "POST", f"{ORDERS_URL}/{orden.id}/documents/visit_receipt")
+
+    assert response.status_code == 200, response.text
+    [contenido] = [data for key, data in storage.objects.items() if key.startswith("documents/")]
+    assert "Forzador según la orden".encode("latin-1") in _texto(contenido)
+
+
+async def test_comprobante_de_visita_sin_firma(mundo: Mundo, storage: FakeStorage) -> None:
+    m = mundo
+    orden = await _visita(m, storage, firma=False)
+
+    response = await _call(m.admin, "POST", f"{ORDERS_URL}/{orden.id}/documents/visit_receipt")
+
+    assert response.status_code == 200, response.text
+    [contenido] = [data for key, data in storage.objects.items() if key.startswith("documents/")]
+    assert b"Cliente ausente" in _texto(contenido)
+
+
+# Decisión de Gonza (2026-12-21): el comprobante es solo cuando se hizo el trabajo.
+async def test_sin_trabajo_hecho_no_hay_comprobante_de_visita(
+    mundo: Mundo, storage: FakeStorage
+) -> None:
+    m = mundo
+    no_hecha = await _visita(m, storage, outcome=ClosureOutcome.not_done)
+    sin_cierre = await _orden(m, OrderStatus.in_progress)
+
+    for orden in (no_hecha, sin_cierre):
+        response = await _call(m.admin, "POST", f"{ORDERS_URL}/{orden.id}/documents/visit_receipt")
+        assert response.status_code == 409
+        assert response.json()["detail"]["code"] == "visit_not_done"
+    assert not [key for key in storage.objects if key.startswith("documents/")]
+
+
+def test_observaciones_largas_no_rompen_la_tabla() -> None:
+    largas = [
+        pdf.CheckLine(name=nombre, result="not_ok", observation="Se encontró algo raro. " * 6)
+        for nombre in ANUAL
+    ]
+    contenido = pdf.build_visit_receipt(
+        pdf.VisitReceiptData(
+            order_number=7,
+            client_name="Hotel Ficticio",
+            client_number="10642",
+            site="Calle 1",
+            equipment=None,
+            done_at=datetime(2026, 12, 18, 12, 0, tzinfo=UTC),
+            crew=None,
+            technicians=[],
+            maintenance="Mantenimiento preventivo anual",
+            checks=largas,
+            work_lines=[],
+            observation=None,
+            photos=[],
+            signer_name=None,
+            signature_png=None,
+            no_signature=None,
+        )
+    )
+    assert contenido.startswith(b"%PDF")
+    assert _paginas(contenido) >= 1

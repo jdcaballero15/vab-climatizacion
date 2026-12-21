@@ -10,14 +10,17 @@ export type NoSignatureReason = components["schemas"]["NoSignatureReason"];
 export type WorkshopStage = components["schemas"]["WorkshopStage"];
 export type CheckResult = components["schemas"]["CheckResult"];
 
-/** Respuesta a un paso del checklist de mantenimiento (E07-06 y E07-08). */
+/** Respuesta a un ítem del checklist de mantenimiento (E07-06, E07-08 y E07-11). */
 export interface CheckDraft {
+  /** OK, Con falla (not_ok) o No aplica. */
   result: CheckResult;
-  /** Lo que encontraron: obligatoria en No OK. */
+  /** Lo que encontraron: obligatoria con falla, opcional en OK y No aplica. */
   observation: string;
-  /** Solo en No OK: el cierre pasa a pedir falla y reparación (E07-08). */
+  /** Solo con falla: el cierre pasa a pedir falla y reparación (E07-08). */
   requiresRepair: boolean;
 }
+
+export const CHECK_MISSING = "Marcá OK, Con falla o No aplica.";
 
 /** Retiro o devolución de taller (E06): el cliente entrega o recibe el equipo y firma. */
 export function isHandover(options: ClosureOptions): boolean {
@@ -125,7 +128,7 @@ export function failureRepairRequired(draft: ClosureDraft, options: ClosureOptio
   );
 }
 
-/** Pasos que faltan marcar, o No OK sin observación (E07-06, criterio 2), por id. */
+/** Ítems que faltan marcar, o con falla sin observación (E07-06, E07-11), por id. */
 export function checklistProblems(
   draft: ClosureDraft,
   options: ClosureOptions,
@@ -140,7 +143,7 @@ export function checklistProblems(
     if (!check) {
       // Terminada pide todos; otra visita o retiro, todos o ninguno.
       if (draft.outcome === "done" || answered) {
-        problems[item.id] = "Marcá OK o No OK.";
+        problems[item.id] = CHECK_MISSING;
       }
     } else if (check.result === "not_ok" && !check.observation.trim()) {
       problems[item.id] = "Escribí qué encontraste.";
@@ -257,9 +260,9 @@ export function missingFields(
   }
   const checks = Object.values(checklistProblems(draft, options));
   if (checks.length > 0) {
-    errors.checklist = checks.includes("Marcá OK o No OK.")
-      ? "Marcá OK o No OK en todos los pasos."
-      : "Escribí qué encontraste en cada paso No OK.";
+    errors.checklist = checks.includes(CHECK_MISSING)
+      ? "Marcá OK, Con falla o No aplica en todos los ítems."
+      : "Escribí qué encontraste en cada ítem con falla.";
   }
   const materialError = materialsError(draft, options);
   if (materialError) {
@@ -341,16 +344,12 @@ export function toClosurePayload(
 }
 
 function checklistPart(draft: ClosureDraft): ClosureCreate["checklist"] {
-  return Object.entries(draft.checklist).map(([itemId, check]) =>
-    check.result === "ok"
-      ? { check_item_id: itemId, result: "ok", observation: null, requires_repair: false }
-      : {
-          check_item_id: itemId,
-          result: "not_ok",
-          observation: check.observation.trim() || null,
-          requires_repair: check.requiresRepair,
-        },
-  );
+  return Object.entries(draft.checklist).map(([itemId, check]) => ({
+    check_item_id: itemId,
+    result: check.result,
+    observation: check.observation.trim() || null,
+    requires_repair: check.result === "not_ok" && check.requiresRepair,
+  }));
 }
 
 function signaturePart(

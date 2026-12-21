@@ -29,13 +29,13 @@ async def get_receipt(
     storage: StorageDep,
     admin: AdminOnly,
 ) -> DocumentLinkOut:
-    """Comprobante de retiro o devolución (E09-01, E09-02). La primera vez se arma y se
-    guarda; después devuelve el mismo archivo. Es POST porque puede crearlo."""
+    """Comprobante de retiro, devolución (E09-01, E09-02) o visita (E09-08). La primera vez
+    se arma y se guarda; después devuelve el mismo archivo. Es POST porque puede crearlo."""
     try:
         url = await documents_service.receipt_url(session, storage, order_id, kind, admin)
     except documents_service.OrderNotFoundError:
         raise _error(404, "order_not_found", "No se encontró la orden.") from None
-    except documents_service.StageNotDoneError as exc:
+    except (documents_service.StageNotDoneError, documents_service.VisitNotDoneError) as exc:
         raise _error(409, exc.code, exc.message) from None
     return DocumentLinkOut(url=url)
 
