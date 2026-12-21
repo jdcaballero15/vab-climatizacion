@@ -23,7 +23,7 @@ assumes: []
 
 Decisión de Gonza (2026-12-16), cambia lo acordado en E07-01 (checklist único):
 
-- **Dos tipos fijos de mantenimiento: Preventivo y Anual.** Cada plan tiene su tipo. Un tercer tipo queda afuera.
+- **Dos tipos fijos de mantenimiento: Preventivo y Anual.** Cada plan tiene su tipo. Un tercer tipo queda afuera. (Cambiado en E07-11: los tipos pasan a ser plantillas en la base y se suman sin tocar código.)
 - **La oficina define todo**: qué equipos tienen preventivo, anual o los dos, y las fechas de cada uno. Un equipo puede tener a la vez un plan activo de cada tipo, cada uno con su frecuencia, próxima fecha y escuadrilla. Si las dos visitas caen el mismo mes, lo resuelve la oficina (mueve una fecha o cancela una orden); el sistema no las coordina.
 - **Dos checklists**, uno por tipo, editables por separado como hoy. Un mismo paso puede estar en las dos listas.
 - Se descartó atar el checklist al tipo de trabajo (más flexible, pero fácil de dejar una orden sin pasos) y un plan único que "cada 12 visitas hace la anual" (las fechas son de la oficina, no una cuenta del sistema).

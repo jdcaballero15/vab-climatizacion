@@ -2,7 +2,7 @@
 
 > Generado por `python3 scripts/validate_stories.py --write-index`. No editar a mano.
 
-**Total: 137 historias.** done: 115, draft: 10, icebox: 12
+**Total: 139 historias.** done: 117, draft: 10, icebox: 12
 
 Leyenda: **Bloq.** = decisión abierta que impide implementarla. **Supone** = decisión con propuesta vigente en la que se apoya.
 
@@ -132,6 +132,7 @@ Leyenda: **Bloq.** = decisión abierta que impide implementarla. **Supone** = de
 | [E07-06](E07-mantenimiento/E07-06-completar-el-checklist-de-mantenimiento-en-la-app-del-t.md) | Completar el checklist de mantenimiento en la app del técnico | Debe | M | done | technician | - | - | E07-04, E05-03 |
 | [E07-08](E07-mantenimiento/E07-08-marcar-requiere-reparacion-desde-un-item-no-ok.md) | Marcar "requiere reparación" desde un ítem No OK | Debe | M | done | technician | - | - | E07-06, E05-04 |
 | [E07-10](E07-mantenimiento/E07-10-mantenimiento-preventivo-y-anual-con-su-checklist.md) | Mantenimiento preventivo y anual, cada uno con su checklist | Debe | M | done | admin, technician | - | - | E07-01, E07-03, E07-04, E07-06 |
+| [E07-11](E07-mantenimiento/E07-11-tipos-de-mantenimiento-como-plantillas-y-no-aplica.md) | Tipos de mantenimiento como plantillas, checklists reales y No aplica | Debe | M | done | admin, technician | - | - | E07-10 |
 
 ## E08 Stock de repuestos
 
@@ -157,6 +158,7 @@ Leyenda: **Bloq.** = decisión abierta que impide implementarla. **Supone** = de
 | [E09-05](E09-comprobantes-informes/E09-05-enviar-el-informe-mensual-por-mail-a-cada-cliente.md) | Enviar el informe mensual por mail a cada cliente | Debe | M | draft | admin | - | - | E09-04, E00-10, E00-11, E03-01 |
 | [E09-06](E09-comprobantes-informes/E09-06-previsualizar-y-reenviar-el-informe-mensual.md) | Previsualizar y reenviar el informe mensual | Podría | S | draft | admin | - | - | E09-05 |
 | [E09-07](E09-comprobantes-informes/E09-07-datos-de-la-empresa-en-los-pdf.md) | Logo y datos de la empresa en el encabezado de los PDF | Debería | S | done | admin | - | - | E09-01, E09-02, E09-04, E04-09 |
+| [E09-08](E09-comprobantes-informes/E09-08-comprobante-de-visita-con-el-trabajo-realizado.md) | Comprobante de visita con el trabajo realizado | Debe | M | done | admin | - | - | E09-01, E09-07, E07-11 |
 
 ## E10 Tablero de seguimiento
 
