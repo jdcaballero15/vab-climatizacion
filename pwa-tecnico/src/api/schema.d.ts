@@ -1347,8 +1347,8 @@ export interface paths {
         put?: never;
         /**
          * Get Receipt
-         * @description Comprobante de retiro o devolución (E09-01, E09-02). La primera vez se arma y se
-         *     guarda; después devuelve el mismo archivo. Es POST porque puede crearlo.
+         * @description Comprobante de retiro, devolución (E09-01, E09-02) o visita (E09-08). La primera vez
+         *     se arma y se guarda; después devuelve el mismo archivo. Es POST porque puede crearlo.
          */
         post: operations["get_receipt_admin_orders__order_id__documents__kind__post"];
         delete?: never;
@@ -2053,6 +2053,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/maintenance/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Templates
+         * @description Tipos de mantenimiento activos, en su orden (E07-11).
+         */
+        get: operations["list_templates_admin_maintenance_templates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/maintenance/check-steps": {
         parameters: {
             query?: never;
@@ -2323,7 +2343,8 @@ export interface components {
         };
         /**
          * CheckAnswerIn
-         * @description Respuesta a un paso del checklist (E07-06 y E07-08).
+         * @description Respuesta a un ítem del checklist (E07-06, E07-08, E07-11): la observación es
+         *     opcional, salvo con falla (not_ok).
          */
         CheckAnswerIn: {
             /**
@@ -2342,10 +2363,10 @@ export interface components {
         };
         /**
          * CheckResult
-         * @description Resultado de un paso del checklist de mantenimiento (E07-06).
+         * @description Resultado de un ítem del checklist de mantenimiento (E07-06, E07-11).
          * @enum {string}
          */
-        CheckResult: "ok" | "not_ok";
+        CheckResult: "ok" | "not_ok" | "not_applicable";
         /** CheckStepAdminOut */
         CheckStepAdminOut: {
             /**
@@ -2353,7 +2374,11 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            kind: components["schemas"]["MaintenanceKind"];
+            /**
+             * Template Id
+             * Format: uuid
+             */
+            template_id: string;
             /** Name */
             name: string;
             /** Position */
@@ -2365,8 +2390,8 @@ export interface components {
         CheckStepCreate: {
             /** Name */
             name: string;
-            /** @default preventive */
-            kind: components["schemas"]["MaintenanceKind"];
+            /** Template Id */
+            template_id?: string | null;
         };
         /**
          * CheckStepOrder
@@ -2375,8 +2400,8 @@ export interface components {
         CheckStepOrder: {
             /** Step Ids */
             step_ids: string[];
-            /** @default preventive */
-            kind: components["schemas"]["MaintenanceKind"];
+            /** Template Id */
+            template_id?: string | null;
         };
         /** CheckStepUpdate */
         CheckStepUpdate: {
@@ -2722,7 +2747,8 @@ export interface components {
              * @default []
              */
             checklist: components["schemas"]["ClosureChoiceTechnicianOut"][];
-            maintenance_kind?: components["schemas"]["MaintenanceKind"] | null;
+            /** Maintenance Template Name */
+            maintenance_template_name?: string | null;
         };
         /**
          * ClosureOutcome
@@ -3017,7 +3043,7 @@ export interface components {
          * DocumentKind
          * @enum {string}
          */
-        DocumentKind: "pickup_receipt" | "delivery_receipt";
+        DocumentKind: "pickup_receipt" | "delivery_receipt" | "visit_receipt";
         /**
          * DocumentLinkOut
          * @description URL firmada del PDF guardado en el bucket; vence como las de fotos y firmas.
@@ -3567,12 +3593,6 @@ export interface components {
             /** Password */
             password: string;
         };
-        /**
-         * MaintenanceKind
-         * @description Tipo de mantenimiento (E07-10): cada uno tiene su propio checklist.
-         * @enum {string}
-         */
-        MaintenanceKind: "preventive" | "annual";
         /** MaintenancePlanAdminOut */
         MaintenancePlanAdminOut: {
             /**
@@ -3583,7 +3603,7 @@ export interface components {
             equipment: components["schemas"]["PlanEquipmentOut"];
             client: components["schemas"]["PlanClientOut"];
             work_type: components["schemas"]["PlanNamedOut"];
-            kind: components["schemas"]["MaintenanceKind"];
+            template: components["schemas"]["MaintenanceTemplateOut"];
             crew: components["schemas"]["PlanNamedOut"] | null;
             /** Every Months */
             every_months: number;
@@ -3612,8 +3632,8 @@ export interface components {
              * Format: uuid
              */
             work_type_id: string;
-            /** @default preventive */
-            kind: components["schemas"]["MaintenanceKind"];
+            /** Template Id */
+            template_id?: string | null;
             /** Crew Id */
             crew_id?: string | null;
             /** Every Months */
@@ -3637,7 +3657,8 @@ export interface components {
         MaintenancePlanUpdate: {
             /** Work Type Id */
             work_type_id?: string | null;
-            kind?: components["schemas"]["MaintenanceKind"] | null;
+            /** Template Id */
+            template_id?: string | null;
             /** Crew Id */
             crew_id?: string | null;
             /** Every Months */
@@ -3671,6 +3692,21 @@ export interface components {
             generated: components["schemas"]["GeneratedOrderOut"][];
             /** Skipped */
             skipped: components["schemas"]["SkippedPlanOut"][];
+        };
+        /**
+         * MaintenanceTemplateOut
+         * @description Tipo de mantenimiento (E07-11): PREV_MENSUAL, PREV_ANUAL o los que se sumen.
+         */
+        MaintenanceTemplateOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
         };
         /** MaterialLineAdminOut */
         MaterialLineAdminOut: {
@@ -3939,7 +3975,8 @@ export interface components {
             every_months: number;
             /** Crew Id */
             crew_id: string | null;
-            kind: components["schemas"]["MaintenanceKind"];
+            /** Template Name */
+            template_name: string | null;
         };
         /** OrderMaterialsAdminOut */
         OrderMaterialsAdminOut: {
@@ -4943,6 +4980,8 @@ export interface components {
             kind: components["schemas"]["OrderKind"];
             /** Source Order Id */
             source_order_id?: string | null;
+            /** Maintenance Template Id */
+            maintenance_template_id?: string | null;
         };
         /**
          * WorkOrderDetailAdminOut
@@ -4960,7 +4999,8 @@ export interface components {
             number: number;
             kind: components["schemas"]["OrderKind"];
             workshop_stage: components["schemas"]["WorkshopStage"] | null;
-            maintenance_kind?: components["schemas"]["MaintenanceKind"] | null;
+            /** Maintenance Template Name */
+            maintenance_template_name?: string | null;
             status: components["schemas"]["OrderStatus"];
             /**
              * Created At
@@ -9603,10 +9643,30 @@ export interface operations {
             };
         };
     };
+    list_templates_admin_maintenance_templates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaintenanceTemplateOut"][];
+                };
+            };
+        };
+    };
     list_check_steps_admin_maintenance_check_steps_get: {
         parameters: {
             query?: {
-                kind?: components["schemas"]["MaintenanceKind"];
+                template_id?: string | null;
                 include_inactive?: boolean;
             };
             header?: never;

@@ -98,3 +98,9 @@ export function equipmentTechnical(
   ].filter((part): part is string => Boolean(part));
   return parts.length ? parts.join(" · ") : null;
 }
+
+/** "Mantenimiento preventivo anual" -> "Preventivo anual", para titular el checklist. */
+export function templateLabel(name: string): string {
+  const short = name.replace(/^mantenimiento\s+/i, "");
+  return short.charAt(0).toUpperCase() + short.slice(1);
+}

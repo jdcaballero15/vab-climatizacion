@@ -43,6 +43,7 @@ import {
   NOT_DONE_REASONS,
   NO_SIGNATURE_REASONS,
   STAGE_DONE_LABELS,
+  templateLabel,
   workshopStageText,
 } from "./labels";
 import { MAX_PHOTOS, PhotoUploadError, compressImage, type ClosurePhoto } from "./photos";
@@ -277,6 +278,8 @@ function ClosureForm({ userId, orderId, summary, options, stored }: ClosureFormP
   const [photoNotice, setPhotoNotice] = useState<string | null>(null);
   const [signature, setSignature] = useState<StoredSignature | null>(initial.signature);
   const [sending, setSending] = useState(false);
+  // Ítems OK o No aplica en los que se abrió la observación (opcional).
+  const [notesOpen, setNotesOpen] = useState<Set<string>>(() => new Set());
 
   // Las miniaturas ocupan memoria hasta que se liberan: al salir del formulario se sueltan.
   const photosRef = useRef(photos);
@@ -618,13 +621,28 @@ function ClosureForm({ userId, orderId, summary, options, stored }: ClosureFormP
       {asksChecklist(draft, options) && (
         <Section id="closure-checklist" error={errors.checklist}>
           {title(
-            options.maintenance_kind === "annual" ? "Checklist anual" : "Checklist preventivo",
+            options.maintenance_template_name
+              ? `Checklist · ${templateLabel(options.maintenance_template_name)}`
+              : "Checklist",
           )}
-          <p className="closure__hint">Marcá cada paso. Si algo da No OK, contá qué encontraste.</p>
+          <p className="closure__hint">
+            Marcá cada ítem. Si algo tiene falla, contá qué encontraste.
+          </p>
           <ol className="closure__checklist" aria-label="Checklist de mantenimiento">
             {options.checklist.map((item) => {
               const check = draft.checklist[item.id];
               const problem = checkProblems[item.id];
+              const pick = (result: CheckDraft["result"]) =>
+                answer(
+                  item.id,
+                  check?.result === result
+                    ? null
+                    : // La observación escrita se conserva al cambiar de estado.
+                      { result, observation: check?.observation ?? "", requiresRepair: false },
+                );
+              const fault = check?.result === "not_ok";
+              const showNote =
+                fault || Boolean(check && (check.observation || notesOpen.has(item.id)));
               return (
                 <li
                   key={item.id}
@@ -638,63 +656,57 @@ function ClosureForm({ userId, orderId, summary, options, stored }: ClosureFormP
                     role="group"
                     aria-labelledby={`check-${item.id}`}
                   >
-                    <Choice
-                      single
-                      pressed={check?.result === "ok"}
-                      onClick={() =>
-                        answer(
-                          item.id,
-                          check?.result === "ok"
-                            ? null
-                            : { result: "ok", observation: "", requiresRepair: false },
-                        )
-                      }
-                    >
+                    <Choice single pressed={check?.result === "ok"} onClick={() => pick("ok")}>
                       OK
                     </Choice>
+                    <Choice single fail pressed={fault} onClick={() => pick("not_ok")}>
+                      Con falla
+                    </Choice>
                     <Choice
                       single
-                      fail
-                      pressed={check?.result === "not_ok"}
-                      onClick={() =>
-                        answer(
-                          item.id,
-                          check?.result === "not_ok"
-                            ? null
-                            : { result: "not_ok", observation: "", requiresRepair: false },
-                        )
-                      }
+                      neutral
+                      pressed={check?.result === "not_applicable"}
+                      onClick={() => pick("not_applicable")}
                     >
-                      No OK
+                      No aplica
                     </Choice>
                   </div>
-                  {check?.result === "not_ok" && (
-                    <>
-                      <label className="closure__other">
-                        ¿Qué encontraron?
-                        <input
-                          type="text"
-                          className="closure__input"
-                          maxLength={2000}
-                          value={check.observation}
-                          aria-invalid={problem ? true : undefined}
-                          onChange={(event) =>
-                            answer(item.id, { ...check, observation: event.target.value })
-                          }
-                        />
-                      </label>
-                      <div className="closure__choices">
-                        <Choice
-                          fail
-                          pressed={check.requiresRepair}
-                          onClick={() =>
-                            answer(item.id, { ...check, requiresRepair: !check.requiresRepair })
-                          }
-                        >
-                          Requiere reparación
-                        </Choice>
-                      </div>
-                    </>
+                  {check && !showNote && (
+                    <button
+                      type="button"
+                      className="closure__note-toggle"
+                      onClick={() => setNotesOpen(new Set(notesOpen).add(item.id))}
+                    >
+                      + Agregar observación
+                    </button>
+                  )}
+                  {check && showNote && (
+                    <label className="closure__other">
+                      {fault ? "¿Qué encontraron?" : "Observación (opcional)"}
+                      <input
+                        type="text"
+                        className="closure__input"
+                        maxLength={2000}
+                        value={check.observation}
+                        aria-invalid={problem ? true : undefined}
+                        onChange={(event) =>
+                          answer(item.id, { ...check, observation: event.target.value })
+                        }
+                      />
+                    </label>
+                  )}
+                  {fault && (
+                    <div className="closure__choices">
+                      <Choice
+                        fail
+                        pressed={check.requiresRepair}
+                        onClick={() =>
+                          answer(item.id, { ...check, requiresRepair: !check.requiresRepair })
+                        }
+                      >
+                        Requiere reparación
+                      </Choice>
+                    </div>
                   )}
                   {problem && <p className="closure__field-error">{problem}</p>}
                 </li>
@@ -703,7 +715,7 @@ function ClosureForm({ userId, orderId, summary, options, stored }: ClosureFormP
           </ol>
           {required && !options.requires_failure_repair && (
             <p className="closure__hint" role="note">
-              Hay pasos que requieren reparación: cargá abajo la falla y la reparación.
+              Hay ítems que requieren reparación: cargá abajo la falla y la reparación.
             </p>
           )}
         </Section>
@@ -956,16 +968,26 @@ interface ChoiceProps {
   pressed: boolean;
   onClick: () => void;
   fail?: boolean;
+  /** "No aplica" del checklist: gris al elegirlo. */
+  neutral?: boolean;
   /** Opción única (resultado, estado del equipo): punto en lugar de tilde. */
   single?: boolean;
   children: ReactNode;
 }
 
 /** Opción grande para tildar con un dedo, como en el prototipo del cliente. */
-function Choice({ pressed, onClick, fail = false, single = false, children }: ChoiceProps) {
+function Choice({
+  pressed,
+  onClick,
+  fail = false,
+  neutral = false,
+  single = false,
+  children,
+}: ChoiceProps) {
   const className = [
     "closure__choice",
     fail && "closure__choice--fail",
+    neutral && "closure__choice--neutral",
     single && "closure__choice--single",
   ]
     .filter(Boolean)

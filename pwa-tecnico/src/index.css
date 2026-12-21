@@ -1017,8 +1017,37 @@ button:disabled {
   font-weight: 600;
 }
 
+/* OK / Con falla / No aplica (E07-11): tres en fila en el celular, sin el punto. */
 .closure__check .closure__choices--cols {
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.375rem;
+}
+
+.closure__check .closure__choices--cols .closure__choice {
+  justify-content: center;
+  padding: 0.5rem 0.25rem;
+  font-size: 1rem;
+  text-align: center;
+}
+
+.closure__check .closure__choices--cols .closure__box {
+  display: none;
+}
+
+.closure__choice--neutral[aria-pressed="true"] {
+  border-color: var(--text-muted);
+  background: rgb(243 244 246 / 92%);
+}
+
+.closure__note-toggle {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 0.25rem;
+  border: none;
+  background: none;
+  color: var(--primary);
+  font-size: 1rem;
+  cursor: pointer;
 }
 
 /* Dentro de la tarjeta del paso, el campo blanco necesita borde para verse. */
