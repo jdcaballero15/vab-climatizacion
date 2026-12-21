@@ -39,7 +39,7 @@ from app.db.models.work_order import (
     WorkOrderEvent,
 )
 from app.db.session import SessionLocal, engine
-from app.domain.work_order import OrderStatus
+from app.domain.work_order import MaintenanceKind, OrderStatus
 from app.main import app
 from tests.factories import make_user, make_work_order
 from tests.test_tech_order_closure import HOY
@@ -181,12 +181,13 @@ async def _call(method: str, user: User, url: str, payload: object = None) -> Re
         return await client.request(method, url, json=payload, headers=_auth(user))
 
 
-async def _generar(m: Mundo) -> WorkOrder:
+async def _generar(m: Mundo, kind: MaintenanceKind = MaintenanceKind.preventive) -> WorkOrder:
     """Plan con visita en tres días: "Generar ahora" crea su orden con el checklist."""
     plan = MaintenancePlan(
         equipment_id=m.equipo.id,
         work_type_id=m.service.id,
         crew_id=m.escuadrilla.id,
+        kind=kind,
         every_months=3,
         next_due_on=HOY + timedelta(days=3),
     )
@@ -280,6 +281,64 @@ async def test_nombre_repetido_se_rechaza(mundo: Mundo) -> None:
     assert _error(response) == (409, "check_step_name_already_exists")
 
 
+# ---- E07-10: una lista por tipo de mantenimiento ----
+
+
+async def _paso_anual(m: Mundo, nombre: str) -> dict[str, Any]:
+    response = await _call("POST", m.admin, STEPS_URL, {"name": nombre, "kind": "annual"})
+    assert response.status_code == 201, response.text
+    body: dict[str, Any] = response.json()
+    return body
+
+
+async def test_cada_tipo_tiene_su_lista(mundo: Mundo) -> None:
+    m = mundo
+
+    paso = await _paso_anual(m, "Medir aislación del compresor")
+
+    assert (paso["kind"], paso["position"]) == ("annual", 0)
+    anual = (await _call("GET", m.admin, f"{STEPS_URL}?kind=annual")).json()
+    assert [p["name"] for p in anual] == ["Medir aislación del compresor"]
+    preventivo = (await _call("GET", m.admin, STEPS_URL)).json()
+    assert "Medir aislación del compresor" not in [p["name"] for p in preventivo]
+    assert {p["kind"] for p in preventivo} == {"preventive"}
+
+
+async def test_el_mismo_nombre_puede_estar_en_las_dos_listas(mundo: Mundo) -> None:
+    m = mundo
+
+    await _paso_anual(m, "Limpieza de filtros")
+
+    response = await _call(
+        "POST", m.admin, STEPS_URL, {"name": "limpieza de FILTROS", "kind": "annual"}
+    )
+    assert _error(response) == (409, "check_step_name_already_exists")
+
+
+async def test_reactivar_vuelve_al_final_de_su_lista(mundo: Mundo) -> None:
+    m = mundo
+    paso = await _paso_anual(m, "Medir aislación del compresor")
+    url = f"{STEPS_URL}/{paso['id']}"
+
+    await _call("PATCH", m.admin, url, {"is_active": False})
+    response = await _call("PATCH", m.admin, url, {"is_active": True})
+
+    # Después de sí mismo en la anual (1), no después de los 3 preventivos.
+    assert response.json()["position"] == 1
+
+
+async def test_reordenar_con_la_lista_equivocada(mundo: Mundo) -> None:
+    m = mundo
+    await _paso_anual(m, "Medir aislación del compresor")
+    preventivos = [str(m.filtros.id), str(m.drenaje.id), str(m.prueba.id)]
+
+    response = await _call(
+        "PUT", m.admin, f"{STEPS_URL}/order", {"step_ids": preventivos, "kind": "annual"}
+    )
+
+    assert _error(response) == (422, "check_step_order_mismatch")
+
+
 async def test_reordenar_los_pasos(mundo: Mundo) -> None:
     m = mundo
     nuevo = [str(m.prueba.id), str(m.filtros.id), str(m.drenaje.id)]
@@ -337,6 +396,7 @@ async def test_el_tecnico_no_gestiona_el_checklist(mundo: Mundo) -> None:
     m = mundo
     url = f"{STEPS_URL}/{m.filtros.id}"
     assert (await _call("GET", m.celular, STEPS_URL)).status_code == 403
+    assert (await _call("GET", m.celular, f"{STEPS_URL}?kind=annual")).status_code == 403
     assert (await _call("POST", m.celular, STEPS_URL, {"name": "Otro"})).status_code == 403
     assert (await _call("PATCH", m.celular, url, {"is_active": False})).status_code == 403
     response = await _call("PUT", m.celular, f"{STEPS_URL}/order", {"step_ids": []})
@@ -358,6 +418,52 @@ async def test_opciones_traen_el_checklist_sin_pedir_falla(mundo: Mundo) -> None
     items = await _items(order.id)
     assert body["checklist"] == [{"id": str(item.id), "name": item.name} for item in items]
     assert body["requires_failure_repair"] is False
+    assert body["maintenance_kind"] == "preventive"
+
+
+# E07-10 criterios 5 y 6: la orden anual trae el checklist anual y la app sabe que es anual.
+async def test_la_orden_anual_trae_el_checklist_anual(mundo: Mundo) -> None:
+    m = mundo
+    await _paso_anual(m, "Medir aislación del compresor")
+    await _paso_anual(m, "Limpieza de filtros")
+
+    order = await _generar(m, MaintenanceKind.annual)
+    await _en_curso(m, order)
+
+    assert [item.name for item in await _items(order.id)] == [
+        "Medir aislación del compresor",
+        "Limpieza de filtros",
+    ]
+    body = (await _call("GET", m.celular, f"/tech/orders/{order.id}/closure-options")).json()
+    assert body["maintenance_kind"] == "annual"
+    assert [paso["name"] for paso in body["checklist"]] == [
+        "Medir aislación del compresor",
+        "Limpieza de filtros",
+    ]
+
+
+async def test_cambiar_el_tipo_no_toca_la_orden_generada(mundo: Mundo) -> None:
+    m = mundo
+    await _paso_anual(m, "Medir aislación del compresor")
+    order = await _generar(m)
+    await _en_curso(m, order)
+    assert order.maintenance_plan_id is not None
+
+    response = await _call(
+        "PATCH",
+        m.admin,
+        f"/admin/maintenance/plans/{order.maintenance_plan_id}",
+        {"kind": "annual"},
+    )
+    assert response.status_code == 200, response.text
+
+    body = (await _call("GET", m.celular, f"/tech/orders/{order.id}/closure-options")).json()
+    assert body["maintenance_kind"] == "preventive"
+    assert [paso["name"] for paso in body["checklist"]] == [
+        "Limpieza de filtros",
+        "Revisión del drenaje",
+        "Prueba de funcionamiento",
+    ]
 
 
 async def test_cerrar_con_ok_y_no_ok(mundo: Mundo) -> None:
@@ -439,6 +545,8 @@ async def test_una_orden_comun_no_lleva_checklist(mundo: Mundo) -> None:
     async with SessionLocal() as session:
         comun = await session.get(WorkOrder, comun.id)  # type: ignore[assignment]
     respuesta_ajena = {"check_item_id": str(uuid.uuid4()), "result": "ok"}
+    opciones = await _call("GET", m.celular, f"/tech/orders/{comun.id}/closure-options")
+    assert opciones.json()["maintenance_kind"] is None
 
     response = await _cerrar(m, comun, _cierre(m, [respuesta_ajena]))
 

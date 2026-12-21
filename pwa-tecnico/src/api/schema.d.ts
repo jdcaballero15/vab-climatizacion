@@ -2353,6 +2353,7 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            kind: components["schemas"]["MaintenanceKind"];
             /** Name */
             name: string;
             /** Position */
@@ -2364,14 +2365,18 @@ export interface components {
         CheckStepCreate: {
             /** Name */
             name: string;
+            /** @default preventive */
+            kind: components["schemas"]["MaintenanceKind"];
         };
         /**
          * CheckStepOrder
-         * @description Los pasos activos en el orden nuevo: todos, sin repetir.
+         * @description Los pasos activos de la lista de un tipo en el orden nuevo: todos, sin repetir.
          */
         CheckStepOrder: {
             /** Step Ids */
             step_ids: string[];
+            /** @default preventive */
+            kind: components["schemas"]["MaintenanceKind"];
         };
         /** CheckStepUpdate */
         CheckStepUpdate: {
@@ -2717,6 +2722,7 @@ export interface components {
              * @default []
              */
             checklist: components["schemas"]["ClosureChoiceTechnicianOut"][];
+            maintenance_kind?: components["schemas"]["MaintenanceKind"] | null;
         };
         /**
          * ClosureOutcome
@@ -3561,6 +3567,12 @@ export interface components {
             /** Password */
             password: string;
         };
+        /**
+         * MaintenanceKind
+         * @description Tipo de mantenimiento (E07-10): cada uno tiene su propio checklist.
+         * @enum {string}
+         */
+        MaintenanceKind: "preventive" | "annual";
         /** MaintenancePlanAdminOut */
         MaintenancePlanAdminOut: {
             /**
@@ -3571,6 +3583,7 @@ export interface components {
             equipment: components["schemas"]["PlanEquipmentOut"];
             client: components["schemas"]["PlanClientOut"];
             work_type: components["schemas"]["PlanNamedOut"];
+            kind: components["schemas"]["MaintenanceKind"];
             crew: components["schemas"]["PlanNamedOut"] | null;
             /** Every Months */
             every_months: number;
@@ -3599,6 +3612,8 @@ export interface components {
              * Format: uuid
              */
             work_type_id: string;
+            /** @default preventive */
+            kind: components["schemas"]["MaintenanceKind"];
             /** Crew Id */
             crew_id?: string | null;
             /** Every Months */
@@ -3622,6 +3637,7 @@ export interface components {
         MaintenancePlanUpdate: {
             /** Work Type Id */
             work_type_id?: string | null;
+            kind?: components["schemas"]["MaintenanceKind"] | null;
             /** Crew Id */
             crew_id?: string | null;
             /** Every Months */
@@ -3923,6 +3939,7 @@ export interface components {
             every_months: number;
             /** Crew Id */
             crew_id: string | null;
+            kind: components["schemas"]["MaintenanceKind"];
         };
         /** OrderMaterialsAdminOut */
         OrderMaterialsAdminOut: {
@@ -4783,6 +4800,8 @@ export interface components {
             locked_until?: string | null;
             /** Deleted At */
             deleted_at?: string | null;
+            /** Released Crew */
+            released_crew?: string | null;
         };
         /** UserCreate */
         UserCreate: {
@@ -4941,6 +4960,7 @@ export interface components {
             number: number;
             kind: components["schemas"]["OrderKind"];
             workshop_stage: components["schemas"]["WorkshopStage"] | null;
+            maintenance_kind?: components["schemas"]["MaintenanceKind"] | null;
             status: components["schemas"]["OrderStatus"];
             /**
              * Created At
@@ -9586,6 +9606,7 @@ export interface operations {
     list_check_steps_admin_maintenance_check_steps_get: {
         parameters: {
             query?: {
+                kind?: components["schemas"]["MaintenanceKind"];
                 include_inactive?: boolean;
             };
             header?: never;

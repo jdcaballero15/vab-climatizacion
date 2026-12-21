@@ -1206,6 +1206,31 @@ describe("ClosurePage materiales", () => {
       await click("No quiso firmar");
     }
 
+    // E07-10: el título dice si la visita es preventiva o anual.
+    it("titula el checklist según el tipo de mantenimiento", async () => {
+      stubApi(undefined, conChecklist);
+      renderClosure();
+
+      expect(
+        await screen.findByRole("heading", { name: /Checklist preventivo/ }),
+      ).toBeInTheDocument();
+    });
+
+    it("titula el checklist anual", async () => {
+      stubApi(undefined, () =>
+        json(
+          options({
+            requires_failure_repair: false,
+            maintenance_kind: "annual",
+            checklist: [{ id: FILTROS, name: "Limpieza de filtros" }],
+          }),
+        ),
+      );
+      renderClosure();
+
+      expect(await screen.findByRole("heading", { name: /Checklist anual/ })).toBeInTheDocument();
+    });
+
     it("no deja enviar con pasos sin marcar y marca cuáles faltan", async () => {
       const sent = stubApi(undefined, conChecklist);
       renderClosure();

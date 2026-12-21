@@ -127,6 +127,16 @@ describe("OrderDetailPage", () => {
     expect(screen.getByRole("link", { name: /Órdenes/ })).toHaveAttribute("href", "/ordenes");
   });
 
+  // E07-10: una orden de mantenimiento dice si es preventiva o anual.
+  it("muestra el tipo de mantenimiento", async () => {
+    mockApi({ ...DETALLE, maintenance_kind: "annual" });
+    renderDetail();
+
+    const datos = await screen.findByLabelText("Datos de la orden N° 3");
+    expect(within(datos).getByText("Mantenimiento")).toBeInTheDocument();
+    expect(within(datos).getByText("Anual")).toBeInTheDocument();
+  });
+
   // Criterio 2: cada paso con quién y cuándo.
   it("muestra la línea de tiempo con usuario y fecha", async () => {
     mockApi(DETALLE);

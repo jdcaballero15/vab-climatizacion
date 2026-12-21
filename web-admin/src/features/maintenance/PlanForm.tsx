@@ -8,8 +8,8 @@ import { activeSites } from "../orders/formValues";
 import { businessToday } from "../orders/labels";
 import { SitePicker } from "../orders/SitePicker";
 import { useWorkTypes } from "../work-types/useWorkTypes";
-import { EVERY_OPTIONS, everyText } from "./labels";
-import type { MaintenancePlan } from "./types";
+import { EVERY_OPTIONS, everyText, KIND_LABELS, KINDS } from "./labels";
+import type { MaintenanceKind, MaintenancePlan } from "./types";
 import { useCreatePlan, useUpdatePlan } from "./useMaintenance";
 
 // El tipo de trabajo que se propone para los planes nuevos (el de mantenimiento de Persat).
@@ -22,6 +22,7 @@ interface PlanFormProps {
 }
 
 interface Values {
+  kind: MaintenanceKind;
   workTypeId: string;
   crewId: string;
   everyMonths: number;
@@ -32,6 +33,7 @@ interface Values {
 
 function initialValues(plan: MaintenancePlan | undefined): Values {
   return {
+    kind: plan?.kind ?? "preventive",
     workTypeId: plan?.work_type.id ?? "",
     crewId: plan?.crew?.id ?? "",
     everyMonths: plan?.every_months ?? 3,
@@ -52,6 +54,7 @@ export function PlanForm({ plan, onDone }: PlanFormProps) {
   const [siteId, setSiteId] = useState("");
   const [equipmentId, setEquipmentId] = useState("");
   const [values, setValues] = useState<Values>(() => initialValues(plan));
+  const [everyTouched, setEveryTouched] = useState(Boolean(plan));
   const [missing, setMissing] = useState<string | null>(null);
   const sites = useSites(client?.id ?? "", { enabled: client !== null });
   const active = activeSites(sites.data);
@@ -85,6 +88,7 @@ export function PlanForm({ plan, onDone }: PlanFormProps) {
     }
     const common = {
       work_type_id: workTypeId,
+      kind: values.kind,
       crew_id: values.crewId || null,
       every_months: values.everyMonths,
       next_due_on: values.nextDueOn,
@@ -149,11 +153,30 @@ export function PlanForm({ plan, onDone }: PlanFormProps) {
             )}
           </>
         )}
+        <label htmlFor={`${prefix}-kind`}>Tipo de mantenimiento</label>
+        <select
+          id={`${prefix}-kind`}
+          value={values.kind}
+          onChange={(event) => {
+            const kind = event.target.value as MaintenanceKind;
+            // El anual se propone cada 12 meses mientras la frecuencia no se haya elegido.
+            set(everyTouched ? { kind } : { kind, everyMonths: kind === "annual" ? 12 : 3 });
+          }}
+        >
+          {KINDS.map((kind) => (
+            <option key={kind} value={kind}>
+              {KIND_LABELS[kind]}
+            </option>
+          ))}
+        </select>
         <label htmlFor={`${prefix}-every`}>Frecuencia</label>
         <select
           id={`${prefix}-every`}
           value={values.everyMonths}
-          onChange={(event) => set({ everyMonths: Number(event.target.value) })}
+          onChange={(event) => {
+            setEveryTouched(true);
+            set({ everyMonths: Number(event.target.value) });
+          }}
         >
           {EVERY_OPTIONS.map((months) => (
             <option key={months} value={months}>

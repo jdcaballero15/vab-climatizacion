@@ -35,7 +35,12 @@ from app.db.repositories.crew import CrewRepository
 from app.db.repositories.equipment import EquipmentRepository
 from app.db.repositories.maintenance import MaintenancePlanRepository, PlanRow
 from app.db.repositories.work_order import WorkOrderRepository
-from app.domain.work_order import OrderSource, OrderStatus, WorkOrderEventType
+from app.domain.work_order import (
+    MaintenanceKind,
+    OrderSource,
+    OrderStatus,
+    WorkOrderEventType,
+)
 from app.services import catalog as catalog_service
 from app.services import maintenance_checklist
 
@@ -72,6 +77,9 @@ def add_months(day: date, months: int) -> date:
     return date(year, month, min(day.day, calendar.monthrange(year, month)[1]))
 
 
+KIND_TEXT = {MaintenanceKind.preventive: "preventivo", MaintenanceKind.annual: "anual"}
+
+
 def every_text(months: int) -> str:
     return "todos los meses" if months == 1 else f"cada {months} meses"
 
@@ -104,7 +112,7 @@ async def create_plan(
     await _check_work_type(session, data.work_type_id)
     if data.crew_id is not None:
         await _check_crew(session, data.crew_id)
-    if await repo.equipment_has_active_plan(data.equipment_id, business_today()):
+    if await repo.equipment_has_active_plan(data.equipment_id, data.kind, business_today()):
         raise EquipmentAlreadyInPlanError
 
     plan = MaintenancePlan(**data.model_dump())
@@ -124,7 +132,7 @@ async def update_plan(
     plan = await _get(session, plan_id)
     changes = data.model_dump(exclude_unset=True)
     # Sin valor no tienen sentido: null es "no lo cambio".
-    for field in ("work_type_id", "every_months", "next_due_on"):
+    for field in ("work_type_id", "kind", "every_months", "next_due_on"):
         if changes.get(field, ...) is None:
             changes.pop(field)
     if "work_type_id" in changes:
@@ -132,9 +140,17 @@ async def update_plan(
     if changes.get("crew_id") is not None:
         await _check_crew(session, changes["crew_id"])
     today = business_today()
-    reopens = "ends_on" in changes and (changes["ends_on"] is None or changes["ends_on"] > today)
-    if reopens and await MaintenancePlanRepository(session).equipment_has_active_plan(
-        plan.equipment_id, today, exclude=plan.id
+    ends_on = changes.get("ends_on", plan.ends_on)
+    kind = changes.get("kind", plan.kind)
+    active = ends_on is None or ends_on > today
+    # Reabrir, o cambiar el tipo de un plan activo (E07-10), puede dejar al equipo en dos
+    # planes del mismo tipo.
+    if (
+        active
+        and ("ends_on" in changes or kind != plan.kind)
+        and await MaintenancePlanRepository(session).equipment_has_active_plan(
+            plan.equipment_id, kind, today, exclude=plan.id
+        )
     ):
         raise EquipmentAlreadyInPlanError
 
@@ -196,6 +212,7 @@ def _plan_out(row: PlanRow, today: date) -> MaintenancePlanAdminOut:
             site_address=site.address,
         ),
         work_type=PlanNamedOut(id=work_type.id, name=work_type.name),
+        kind=plan.kind,
         crew=PlanNamedOut(id=crew.id, name=crew.name) if crew is not None else None,
         every_months=plan.every_months,
         next_due_on=plan.next_due_on,
@@ -298,6 +315,7 @@ async def _generate(session: AsyncSession, visit: _Visit) -> WorkOrder | None:
         description=plan.notes,
         maintenance_plan_id=plan.id,
         maintenance_due_on=plan.next_due_on,
+        maintenance_kind=plan.kind,
     )
     try:
         async with session.begin_nested():
@@ -311,7 +329,10 @@ async def _generate(session: AsyncSession, visit: _Visit) -> WorkOrder | None:
             work_order_id=order.id,
             event_type=WorkOrderEventType.created,
             to_status=OrderStatus.pending,
-            note=f"Generada por el plan de mantenimiento ({every_text(plan.every_months)}).",
+            note=(
+                f"Generada por el plan de mantenimiento {KIND_TEXT[plan.kind]} "
+                f"({every_text(plan.every_months)})."
+            ),
         )
     )
     await session.flush()

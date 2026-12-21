@@ -9,6 +9,7 @@ from app.api.schemas.client import ClientSiteTechnicianOut, blank_to_none
 from app.domain.work_order import (
     CancelReason,
     ClosureOutcome,
+    MaintenanceKind,
     NotDoneReason,
     OrderChannel,
     OrderKind,
@@ -239,6 +240,8 @@ class OrderMaintenanceOut(BaseModel):
     due_on: date
     every_months: int
     crew_id: uuid.UUID | None
+    # E07-10: el tipo con que se generó la orden.
+    kind: MaintenanceKind
 
 
 class OrderListItemOut(BaseModel):
@@ -351,6 +354,8 @@ class WorkOrderDetailAdminOut(BaseModel):
     kind: OrderKind
     # Taller (E06): la etapa que sigue; nula en las de visita.
     workshop_stage: WorkshopStage | None
+    # E07-10: preventivo o anual; nulo si no la generó un plan de mantenimiento.
+    maintenance_kind: MaintenanceKind | None = None
     status: OrderStatus
     created_at: datetime
     client: OrderDetailClientOut
