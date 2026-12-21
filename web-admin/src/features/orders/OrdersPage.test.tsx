@@ -235,6 +235,12 @@ function mockApi(handler: Handler = () => undefined, sites: Site[] = [CENTRAL]) 
     if (url.pathname.endsWith("/admin/equipment-types")) {
       return json(TIPOS_EQUIPO);
     }
+    if (url.pathname.endsWith("/admin/maintenance/templates")) {
+      return json([
+        { id: "t-mensual", code: "PREV_MENSUAL", name: "Mantenimiento preventivo mensual" },
+        { id: "t-anual", code: "PREV_ANUAL", name: "Mantenimiento preventivo anual" },
+      ]);
+    }
     if (url.pathname.endsWith("/admin/orders") && request.method === "GET") {
       return json(pendingPage([]));
     }
@@ -489,6 +495,7 @@ describe("OrdersPage", () => {
       requester_area: "Piso 3",
       equipment_id: null,
       kind: "on_site",
+      maintenance_template_id: null,
     });
     // Se refresca el listado de pendientes.
     await waitFor(() => expect(listados(fetchMock, "pending")).toHaveLength(2));
@@ -518,6 +525,45 @@ describe("OrdersPage", () => {
     await screen.findByText(/creada\./);
     const [post] = calls(fetchMock, "POST", "/admin/orders");
     expect((await post.json()).kind).toBe("workshop");
+  });
+
+  // E07-11: un mantenimiento cargado a mano elige su tipo y lleva ese checklist.
+  it("crea una orden de mantenimiento con su checklist", async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi((request, url) =>
+      url.pathname.endsWith("/admin/orders") && request.method === "POST"
+        ? json(CREADA, 201)
+        : undefined,
+    );
+    renderOrders();
+    await abrirAlta();
+    const form = formulario();
+    await elegirCliente(user);
+    await within(form).findByText("Domicilio: Central");
+    await completarPedido(user);
+    const checklist = within(form).getByLabelText("Checklist de mantenimiento");
+    expect(checklist).toHaveValue("");
+    await within(form).findByRole("option", { name: "Preventivo anual" });
+    await user.selectOptions(checklist, "t-anual");
+    await user.click(within(form).getByRole("button", { name: "Crear orden" }));
+
+    await screen.findByText(/creada\./);
+    const [post] = calls(fetchMock, "POST", "/admin/orders");
+    expect((await post.json()).maintenance_template_id).toBe("t-anual");
+  });
+
+  // Una de taller no lleva checklist: el campo no se ofrece.
+  it("una orden de taller no ofrece checklist", async () => {
+    const user = userEvent.setup();
+    mockApi();
+    renderOrders();
+    await abrirAlta();
+    const form = formulario();
+    await elegirCliente(user);
+    await within(form).findByText("Domicilio: Central");
+    await user.selectOptions(within(form).getByLabelText("Tipo de orden"), "workshop");
+
+    expect(within(form).queryByLabelText("Checklist de mantenimiento")).not.toBeInTheDocument();
   });
 
   it("con varios domicilios hay que elegir uno; los inactivos no se ofrecen", async () => {
@@ -752,7 +798,7 @@ describe("OrdersPage", () => {
                     due_on: "2099-01-15",
                     every_months: 12,
                     crew_id: "c1",
-                    kind: "annual",
+                    template_name: "Mantenimiento preventivo anual",
                   },
                 },
               ]),
@@ -763,7 +809,7 @@ describe("OrdersPage", () => {
 
       // E07-10: con su tipo.
       expect(
-        await screen.findByText("Mantenimiento anual · para el 15/01/2099"),
+        await screen.findByText("Mantenimiento preventivo anual · para el 15/01/2099"),
       ).toBeInTheDocument();
       const form = await abrirAsignar(user);
       await waitFor(() => expect(within(form).getByLabelText("Escuadrilla")).toHaveValue("c1"));
@@ -1222,7 +1268,8 @@ describe("OrdersPage", () => {
       return screen.findByLabelText("Cierre de la orden N° 3");
     }
 
-    // E07-06 y E07-08: el checklist con lo No OK y si requiere reparación, junto a la falla.
+    // E07-06, E07-08 y E07-11: el checklist con su estado, la observación y si requiere
+    // reparación, junto a la falla.
     it("muestra el checklist del mantenimiento", async () => {
       const detalle = await verCierre({
         ...CIERRE,
@@ -1234,6 +1281,12 @@ describe("OrdersPage", () => {
             observation: "Bandeja tapada",
             requires_repair: true,
           },
+          {
+            name: "Control de gas refrigerante",
+            result: "not_applicable",
+            observation: null,
+            requires_repair: false,
+          },
         ],
       });
 
@@ -1242,8 +1295,9 @@ describe("OrdersPage", () => {
       ).getAllByRole("listitem");
       expect(pasos[0]).toHaveTextContent("OK Limpieza de filtros");
       expect(pasos[1]).toHaveTextContent(
-        "No OK Revisión del drenaje: Bandeja tapadaRequiere reparación",
+        "Con falla Revisión del drenaje: Bandeja tapadaRequiere reparación",
       );
+      expect(pasos[2]).toHaveTextContent("No aplica Control de gas refrigerante");
       expect(within(detalle).getByText("Pérdida de gas")).toBeInTheDocument();
     });
 

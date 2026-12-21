@@ -2,7 +2,7 @@ import { ArrowLeft } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 
 import { PageHeader } from "../../app/PageHeader";
-import { KIND_LABELS } from "../maintenance/labels";
+import { templateLabel } from "../maintenance/labels";
 import { ClosureDetail } from "./ClosureDetail";
 import { ReceiptButtons } from "./ReceiptButtons";
 import {
@@ -129,7 +129,10 @@ function OrderFacts({ order }: { order: OrderDetail }) {
     ["Domicilio", order.site.reference ? `${site} (${order.site.reference})` : site],
     ["Tipo de trabajo", order.work_type_name],
     ["Etapa", order.workshop_stage ? workshopStageText(order.workshop_stage) : null],
-    ["Mantenimiento", order.maintenance_kind ? KIND_LABELS[order.maintenance_kind] : null],
+    [
+      "Mantenimiento",
+      order.maintenance_template_name ? templateLabel(order.maintenance_template_name) : null,
+    ],
     [
       "Equipo",
       order.equipment

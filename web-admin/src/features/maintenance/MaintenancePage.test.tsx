@@ -8,6 +8,8 @@ import { businessToday } from "../orders/labels";
 import { MaintenancePage } from "./MaintenancePage";
 import type { CheckStep, MaintenancePlan, MaintenanceRun } from "./types";
 
+const MENSUAL = { id: "t-mensual", code: "PREV_MENSUAL", name: "Mantenimiento preventivo mensual" };
+const ANUAL = { id: "t-anual", code: "PREV_ANUAL", name: "Mantenimiento preventivo anual" };
 const PLAN: MaintenancePlan = {
   id: "p1",
   equipment: {
@@ -24,7 +26,7 @@ const PLAN: MaintenancePlan = {
     site_address: "Calle 1",
   },
   work_type: { id: "w2", name: "Service" },
-  kind: "preventive",
+  template: MENSUAL,
   crew: { id: "k1", name: "Escuadrilla 1" },
   every_months: 3,
   next_due_on: "2026-11-20",
@@ -37,7 +39,7 @@ const SIN_ESCUADRILLA: MaintenancePlan = {
   ...PLAN,
   id: "p2",
   equipment: { ...PLAN.equipment, id: "e2", internal_code: "EA1064202" },
-  kind: "annual",
+  template: ANUAL,
   crew: null,
   every_months: 1,
   open_order: null,
@@ -72,18 +74,30 @@ const TIPOS = [
   { id: "w2", name: "Service", is_active: true },
 ];
 const PASOS: CheckStep[] = [
-  { id: "s1", kind: "preventive", name: "Limpieza de filtros", position: 0, is_active: true },
-  { id: "s2", kind: "preventive", name: "Revisión del drenaje", position: 1, is_active: true },
+  {
+    id: "s1",
+    template_id: MENSUAL.id,
+    name: "Limpieza de filtros",
+    position: 0,
+    is_active: true,
+  },
+  {
+    id: "s2",
+    template_id: MENSUAL.id,
+    name: "Revisión del drenaje",
+    position: 1,
+    is_active: true,
+  },
   {
     id: "s3",
-    kind: "preventive",
+    template_id: MENSUAL.id,
     name: "Prueba de funcionamiento",
     position: 2,
     is_active: true,
   },
 ];
 const PASOS_ANUALES: CheckStep[] = [
-  { id: "a1", kind: "annual", name: "Medir aislación", position: 0, is_active: true },
+  { id: "a1", template_id: ANUAL.id, name: "Medir aislación", position: 0, is_active: true },
 ];
 const ESCUADRILLAS = [{ id: "k1", name: "Escuadrilla 1", is_active: true, app_user: null }];
 
@@ -122,8 +136,11 @@ function stubApi(handler?: (call: Call) => Response | undefined) {
       if (url.pathname.endsWith("/admin/maintenance/plans") && request.method === "GET") {
         return json([PLAN, SIN_ESCUADRILLA]);
       }
+      if (url.pathname.endsWith("/admin/maintenance/templates")) {
+        return json([MENSUAL, ANUAL]);
+      }
       if (url.pathname.endsWith("/admin/maintenance/check-steps") && request.method === "GET") {
-        return json(url.searchParams.get("kind") === "annual" ? PASOS_ANUALES : PASOS);
+        return json(url.searchParams.get("template_id") === ANUAL.id ? PASOS_ANUALES : PASOS);
       }
       if (url.pathname.endsWith("/admin/clients")) {
         return json({ items: [CLIENTE], total: 1, limit: 20, offset: 0 });
@@ -174,9 +191,9 @@ describe("MaintenancePage", () => {
     expect(primera).toHaveTextContent("Hotel Ficticio");
     expect(primera).toHaveTextContent("EA1064201 · Split · Habitación 12");
     expect(primera).toHaveTextContent("Cada 3 meses");
-    // E07-10: el tipo de cada plan.
-    expect(primera).toHaveTextContent("Preventivo");
-    expect(segunda).toHaveTextContent("Anual");
+    // E07-10 y E07-11: el tipo de cada plan, con el nombre de la base.
+    expect(primera).toHaveTextContent("Preventivo mensual");
+    expect(segunda).toHaveTextContent("Preventivo anual");
     expect(primera).toHaveTextContent("20/11/2026");
     expect(primera).toHaveTextContent("Escuadrilla 1");
     expect(within(primera).getByRole("link", { name: "N° 41 · Pendiente" })).toHaveAttribute(
@@ -253,7 +270,10 @@ describe("MaintenancePage", () => {
     await user.type(within(alta).getByLabelText("Cliente"), "hotel");
     await user.click(await screen.findByRole("button", { name: /Elegir Hotel Ficticio/ }));
     await user.selectOptions(await within(alta).findByLabelText("Equipo"), "e3");
-    await user.selectOptions(within(alta).getByLabelText("Tipo de mantenimiento"), "annual");
+    await user.selectOptions(
+      await within(alta).findByRole("combobox", { name: "Tipo de mantenimiento" }),
+      ANUAL.id,
+    );
     await user.selectOptions(within(alta).getByLabelText("Frecuencia"), "6");
     await user.type(within(alta).getByLabelText("Próxima visita"), "2027-01-10");
     await user.selectOptions(
@@ -267,7 +287,7 @@ describe("MaintenancePage", () => {
       expect(calls.find((call) => call.method === "POST")?.body).toEqual({
         equipment_id: "e3",
         work_type_id: "w2",
-        kind: "annual",
+        template_id: ANUAL.id,
         crew_id: "k1",
         every_months: 6,
         next_due_on: "2027-01-10",
@@ -285,8 +305,10 @@ describe("MaintenancePage", () => {
 
     await user.click(screen.getByRole("button", { name: "Nuevo plan" }));
     const alta = screen.getByRole("region", { name: "Nuevo plan" });
-    expect(within(alta).getByLabelText("Tipo de mantenimiento")).toHaveValue("preventive");
-    await user.selectOptions(within(alta).getByLabelText("Tipo de mantenimiento"), "annual");
+    await waitFor(() =>
+      expect(within(alta).getByLabelText("Tipo de mantenimiento")).toHaveValue(MENSUAL.id),
+    );
+    await user.selectOptions(within(alta).getByLabelText("Tipo de mantenimiento"), ANUAL.id);
 
     expect(within(alta).getByLabelText("Frecuencia")).toHaveValue("12");
   });
@@ -341,7 +363,7 @@ describe("MaintenancePage", () => {
           ? json(
               {
                 id: "s4",
-                kind: "preventive",
+                template_id: MENSUAL.id,
                 name: "Control de presiones",
                 position: 3,
                 is_active: true,
@@ -359,7 +381,7 @@ describe("MaintenancePage", () => {
       await waitFor(() =>
         expect(calls.find((call) => call.method === "POST")?.body).toEqual({
           name: "Control de presiones",
-          kind: "preventive",
+          template_id: MENSUAL.id,
         }),
       );
     });
@@ -376,12 +398,12 @@ describe("MaintenancePage", () => {
           method: "PUT",
           path: expect.stringMatching(/\/admin\/maintenance\/check-steps\/order$/),
           query: "",
-          body: { step_ids: ["s2", "s1", "s3"], kind: "preventive" },
+          body: { step_ids: ["s2", "s1", "s3"], template_id: MENSUAL.id },
         }),
       );
     });
 
-    // E07-10: una pestaña por tipo; lo que se hace en la anual va a la lista anual.
+    // E07-10 y E07-11: una pestaña por tipo de la base; lo de la anual va a la lista anual.
     it("en la pestaña Anual muestra y agrega pasos anuales", async () => {
       const calls = stubApi((call) =>
         call.method === "POST" && call.path.endsWith("/check-steps")
@@ -390,12 +412,12 @@ describe("MaintenancePage", () => {
       );
       renderPage();
       const { user } = await abrir();
-      expect(screen.getByRole("tab", { name: "Preventivo" })).toHaveAttribute(
+      expect(await screen.findByRole("tab", { name: "Preventivo mensual" })).toHaveAttribute(
         "aria-selected",
         "true",
       );
 
-      await user.click(screen.getByRole("tab", { name: "Anual" }));
+      await user.click(screen.getByRole("tab", { name: "Preventivo anual" }));
       const lista = screen.getByRole("list", { name: "Pasos del checklist" });
       expect(await within(lista).findByText("Medir aislación")).toBeInTheDocument();
       expect(within(lista).queryByText("Limpieza de filtros")).not.toBeInTheDocument();
@@ -405,11 +427,13 @@ describe("MaintenancePage", () => {
       await waitFor(() =>
         expect(calls.find((call) => call.method === "POST")?.body).toEqual({
           name: "Revisar soportes",
-          kind: "annual",
+          template_id: ANUAL.id,
         }),
       );
       expect(
-        calls.some((call) => call.method === "GET" && call.query.includes("kind=annual")),
+        calls.some(
+          (call) => call.method === "GET" && call.query.includes(`template_id=${ANUAL.id}`),
+        ),
       ).toBe(true);
     });
 
@@ -425,7 +449,7 @@ describe("MaintenancePage", () => {
       await user.click(screen.getByRole("button", { name: "Agregar paso" }));
       expect(await screen.findByText(/Ya hay un paso con ese nombre/)).toBeInTheDocument();
 
-      await user.click(screen.getByRole("tab", { name: "Anual" }));
+      await user.click(screen.getByRole("tab", { name: "Preventivo anual" }));
 
       expect(screen.queryByText(/Ya hay un paso con ese nombre/)).not.toBeInTheDocument();
     });

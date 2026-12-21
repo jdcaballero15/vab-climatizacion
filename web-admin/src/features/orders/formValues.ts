@@ -13,6 +13,8 @@ export interface OrderFormValues {
   equipmentId: string;
   /** Taller (E06-01): retiro, galpón y devolución en una sola orden. */
   kind: OrderKind;
+  /** E07-11: tipo de mantenimiento; con tipo, la orden lleva su checklist. "" sin checklist. */
+  maintenanceTemplateId: string;
 }
 
 export const EMPTY_ORDER: OrderFormValues = {
@@ -25,6 +27,7 @@ export const EMPTY_ORDER: OrderFormValues = {
   requesterArea: "",
   equipmentId: "",
   kind: "on_site",
+  maintenanceTemplateId: "",
 };
 
 export function activeSites(sites: Site[] | undefined): Site[] {

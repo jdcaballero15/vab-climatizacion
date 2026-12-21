@@ -2,6 +2,8 @@ import { useState, type FormEvent } from "react";
 
 import type { ClientSummary } from "../clients/types";
 import { useSites } from "../clients/useClients";
+import { templateLabel } from "../maintenance/labels";
+import { useMaintenanceTemplates } from "../maintenance/useChecklist";
 import { useWorkTypes } from "../work-types/useWorkTypes";
 import { ClientPicker } from "./ClientPicker";
 import { EquipmentSelect } from "./EquipmentSelect";
@@ -19,6 +21,7 @@ export function OrderForm() {
   const [created, setCreated] = useState<number | null>(null);
   const sites = useSites(client?.id ?? "", { enabled: client !== null });
   const workTypes = useWorkTypes(false);
+  const templates = useMaintenanceTemplates();
   const createOrder = useCreateOrder();
   const active = activeSites(sites.data);
   // Con un solo domicilio activo se usa ese; con varios, el elegido (sin valor por defecto).
@@ -47,6 +50,10 @@ export function OrderForm() {
         requester_area: values.requesterArea || null,
         equipment_id: values.equipmentId || null,
         kind: values.kind,
+        maintenance_template_id:
+          values.kind === "on_site" && values.maintenanceTemplateId
+            ? values.maintenanceTemplateId
+            : null,
       },
       {
         onSuccess: (orden) => {
@@ -113,6 +120,23 @@ export function OrderForm() {
           <option value="on_site">En el lugar</option>
           <option value="workshop">Taller: retiro, galpón y devolución</option>
         </select>
+        {values.kind === "on_site" && (
+          <>
+            <label htmlFor="order-maintenance">Checklist de mantenimiento</label>
+            <select
+              id="order-maintenance"
+              value={values.maintenanceTemplateId}
+              onChange={(event) => set({ maintenanceTemplateId: event.target.value })}
+            >
+              <option value="">Sin checklist</option>
+              {(templates.data ?? []).map((template) => (
+                <option key={template.id} value={template.id}>
+                  {templateLabel(template.name)}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
         <label htmlFor="order-channel">Canal</label>
         <select
           id="order-channel"

@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -81,6 +82,9 @@ function mockApi(detalle: OrderDetail | null) {
     if (path.endsWith("/parts")) {
       return json([]);
     }
+    if (path.endsWith("/documents/visit_receipt") && request.method === "POST") {
+      return json({ url: "https://bucket.test/comprobante.pdf" });
+    }
     return json({}, 404);
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -127,14 +131,45 @@ describe("OrderDetailPage", () => {
     expect(screen.getByRole("link", { name: /Órdenes/ })).toHaveAttribute("href", "/ordenes");
   });
 
-  // E07-10: una orden de mantenimiento dice si es preventiva o anual.
+  // E09-08: con el trabajo hecho, la oficina baja el comprobante de visita.
+  it("abre el comprobante de visita de una orden cerrada", async () => {
+    const user = userEvent.setup();
+    const open = vi.fn();
+    vi.stubGlobal("open", open);
+    const fetchMock = mockApi({ ...DETALLE, has_closure: true });
+    renderDetail();
+
+    await user.click(await screen.findByRole("button", { name: "Comprobante de visita (PDF)" }));
+
+    await waitFor(() =>
+      expect(open).toHaveBeenCalledWith(
+        "https://bucket.test/comprobante.pdf",
+        "_blank",
+        "noopener",
+      ),
+    );
+    const pedidos = fetchMock.mock.calls.map(([request]) => request as Request);
+    expect(
+      pedidos.some((request) => request.url.endsWith("/admin/orders/o3/documents/visit_receipt")),
+    ).toBe(true);
+  });
+
+  it("sin cierre no ofrece el comprobante de visita", async () => {
+    mockApi({ ...DETALLE, status: "assigned", has_closure: false });
+    renderDetail();
+
+    expect(await screen.findByRole("heading", { name: "Orden N° 3" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Comprobante de visita/ })).not.toBeInTheDocument();
+  });
+
+  // E07-10 y E07-11: una orden de mantenimiento dice de qué tipo es.
   it("muestra el tipo de mantenimiento", async () => {
-    mockApi({ ...DETALLE, maintenance_kind: "annual" });
+    mockApi({ ...DETALLE, maintenance_template_name: "Mantenimiento preventivo anual" });
     renderDetail();
 
     const datos = await screen.findByLabelText("Datos de la orden N° 3");
     expect(within(datos).getByText("Mantenimiento")).toBeInTheDocument();
-    expect(within(datos).getByText("Anual")).toBeInTheDocument();
+    expect(within(datos).getByText("Preventivo anual")).toBeInTheDocument();
   });
 
   // Criterio 2: cada paso con quién y cuándo.

@@ -364,6 +364,12 @@ label {
   color: #b91c1c;
 }
 
+.badge--check-not_applicable {
+  border-color: #e5e7eb;
+  background: #f9fafb;
+  color: #4b5563;
+}
+
 /* Generada por un plan de mantenimiento (E07-04). */
 .badge--maintenance {
   border-color: #99f6e4;
